@@ -1,0 +1,173 @@
+# Assistente de atendimento no WhatsApp com IA
+
+Assistente de atendimento para pequenos negócios que responde clientes no
+WhatsApp usando **somente as informações cadastradas pelo negócio** (preços,
+horários, entrega, formas de pagamento e perguntas frequentes) e transfere a
+conversa para um atendente humano quando o cliente pede, quando o assunto está
+fora da base ou quando a confiança da busca é baixa.
+
+Feito para ser demonstrável sem número real de WhatsApp e sem chaves pagas:
+a página de demonstração simula a conversa como se você fosse cliente de uma
+loja fictícia, e o webhook já segue o formato oficial da WhatsApp Cloud API
+(Meta) para conectar um número de verdade quando quiser.
+
+## O que funciona hoje
+
+- **Base de conhecimento editável via API**: dados da empresa (nome, descrição,
+  horários, endereço, telefone) e itens de produtos/serviços/FAQ com preço.
+  Vem com uma loja de exemplo (Papelaria Horizonte, fictícia) para a demo
+  funcionar de cara.
+- **Busca por similaridade TF-IDF própria** (sem dependência pesada nem custo
+  de embeddings), com chunking, remoção de acentos/stopwords e sinônimos de
+  atendimento ("abre" → horário de funcionamento, "preço" → custa/valor).
+- **Resposta fundamentada**: com LLM configurado (Groq ou qualquer API
+  compatível com OpenAI), o modelo responde só com base nos trechos
+  recuperados; sem chave, um fallback extrativo responde com o trecho mais
+  relevante. Nunca inventa preço ou prazo.
+- **Histórico por cliente** e **handoff para humano**: cliente pede atendente,
+  assunto fora da base ou baixa confiança marcam a conversa como
+  `human`; a equipe pode listar conversas, assumir e devolver ao assistente.
+- **Webhook no formato da WhatsApp Cloud API**: verificação
+  (`hub.mode`/`hub.verify_token`/`hub.challenge`) e recebimento de mensagens
+  no formato oficial. O envio de volta só acontece com `WHATSAPP_TOKEN` e
+  `WHATSAPP_PHONE_NUMBER_ID` configurados; sem eles, a resposta é registrada
+  no log (modo demonstração).
+- **Página de demonstração** em `/` e `/demo`: chat estilo WhatsApp, em
+  português, responsivo, com botões de perguntas frequentes e aviso de
+  cold start do Render.
+
+## Arquitetura
+
+```
+Cliente (WhatsApp real ou demo)
+        │
+        ▼
+POST /webhook/whatsapp ─┐
+POST /api/chat (demo) ──┴─► Motor do assistente (app/assistant.py)
+                              │ 1. detecta pedido de humano / saudação
+                              │ 2. busca TF-IDF na base (app/knowledge.py)
+                              │ 3. responde via LLM fundamentado (app/llm.py)
+                              │    ou fallback extrativo sem chave
+                              │ 4. baixa confiança → handoff para humano
+                              ▼
+                        Banco (SQLite ou PostgreSQL)
+                        empresa · base de conhecimento
+                        conversas · mensagens
+                              │
+                              ▼
+                        Envio pela Cloud API (app/whatsapp.py)
+                        apenas se token + phone_number_id existirem
+```
+
+Stack: Python 3.12, FastAPI, SQLAlchemy, SQLite por padrão e PostgreSQL via
+`DATABASE_URL`, pytest. LLM opcional via `OPENAI_API_KEY` /
+`OPENAI_BASE_URL` / `OPENAI_MODEL` (padrão: Groq, `openai/gpt-oss-120b`).
+
+## Como rodar localmente
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+Abra <http://localhost:8000/demo> e converse com a loja de exemplo.
+Documentação interativa da API em <http://localhost:8000/docs>.
+
+Testes:
+
+```bash
+python -m pytest -v
+```
+
+Com LLM (opcional), copie `.env.example` para `.env`, preencha
+`OPENAI_API_KEY` e exporte as variáveis antes de subir o servidor. Sem a
+chave, o assistente usa o fallback extrativo e a demo continua funcionando.
+
+## Endpoints principais
+
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| GET | `/` ou `/demo` | Página de demonstração |
+| GET | `/health` | Saúde do serviço |
+| POST | `/api/chat` | Simula mensagem de cliente (demo) |
+| GET | `/webhook/whatsapp` | Verificação do webhook da Meta |
+| POST | `/webhook/whatsapp` | Recebe mensagens da Cloud API |
+| GET/PUT | `/api/business` | Dados da empresa |
+| GET/POST | `/api/knowledge` | Lista / cadastra itens da base |
+| PUT/DELETE | `/api/knowledge/{id}` | Edita / remove item da base |
+| GET | `/api/conversations` | Lista conversas com histórico |
+| GET | `/api/conversations/{id}` | Uma conversa com histórico |
+| POST | `/api/conversations/{id}/handoff` | Equipe assume a conversa |
+| POST | `/api/conversations/{id}/resume` | Devolve a conversa ao assistente |
+
+> **Atenção:** os endpoints de gestão não têm autenticação neste MVP de
+> demonstração. Antes de usar com um negócio real, proteja-os (por exemplo,
+> com JWT) e restrinja o CORS conforme o seu front-end.
+
+## Variáveis de ambiente
+
+| Variável | Obrigatória | Descrição |
+| --- | --- | --- |
+| `DATABASE_URL` | Não | SQLite local por padrão; PostgreSQL em produção |
+| `OPENAI_API_KEY` | Não | Chave do LLM; sem ela, fallback extrativo |
+| `OPENAI_BASE_URL` | Não | Padrão: `https://api.groq.com/openai/v1` |
+| `OPENAI_MODEL` | Não | Padrão: `openai/gpt-oss-120b` |
+| `WHATSAPP_VERIFY_TOKEN` | Para webhook real | Token inventado por você, cadastrado também na Meta |
+| `WHATSAPP_TOKEN` | Para envio real | Token de acesso da Cloud API |
+| `WHATSAPP_PHONE_NUMBER_ID` | Para envio real | ID do número no painel da Meta |
+
+Nunca coloque chaves no código nem no repositório: use o painel do provedor
+de deploy (Render, etc.) ou um arquivo `.env` local fora do Git.
+
+## Como conectar um número real de WhatsApp
+
+1. Crie um app em [developers.facebook.com](https://developers.facebook.com)
+   e adicione o produto **WhatsApp** (WhatsApp Cloud API).
+2. No painel do app, copie o **Phone number ID** e gere um **token de acesso**
+   (para produção, crie um usuário de sistema com token permanente).
+3. Faça deploy desta API em uma URL pública HTTPS (o `render.yaml` já está
+   pronto para o plano gratuito do Render) e configure as variáveis
+   `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` e `WHATSAPP_VERIFY_TOKEN`.
+4. No painel da Meta, em WhatsApp → Configuração, cadastre a URL do webhook
+   `https://SEU-DOMINIO/webhook/whatsapp`, informe o mesmo
+   `WHATSAPP_VERIFY_TOKEN` e assine o campo **messages**.
+5. Envie uma mensagem para o número de teste da Meta (ou para o seu número
+   comercial verificado) e confira a resposta automática. Acompanhe as
+   conversas em `GET /api/conversations`.
+
+Observações da plataforma: fora da janela de 24 horas desde a última mensagem
+do cliente, a Meta exige templates aprovados para iniciar conversa; este MVP
+responde dentro da janela, que é o caso típico de atendimento receptivo.
+
+## Deploy no Render (plano gratuito)
+
+O `render.yaml` cria o serviço web gratuito e um PostgreSQL gratuito, com
+`healthCheckPath: /health`. Depois do deploy, preencha no painel as variáveis
+marcadas como `sync: false` (`OPENAI_API_KEY`, `WHATSAPP_VERIFY_TOKEN` e,
+se for usar número real, `WHATSAPP_TOKEN` e `WHATSAPP_PHONE_NUMBER_ID`).
+O plano gratuito hiberna sem uso: a primeira resposta pode levar cerca de
+50 segundos (cold start), como avisa a página de demonstração.
+
+## Limitações honestas deste MVP
+
+- Endpoints de gestão sem autenticação (demonstração).
+- Busca TF-IDF: ótima para bases pequenas/médias; bases grandes ou perguntas
+  muito parafraseadas se beneficiariam de embeddings vetoriais.
+- Só mensagens de texto: áudio, imagem e documentos do WhatsApp são
+  ignorados pelo webhook (poderiam virar handoff ou OCR, como no projeto
+  irmão de gestão de documentos).
+- Sem painel administrativo visual: gestão por API (`/docs`).
+- Sem templates de mensagem da Meta (conversa iniciada pela empresa).
+
+## Roadmap
+
+- Autenticação JWT nos endpoints de gestão e painel simples da equipe.
+- Embeddings vetoriais opcionais para bases maiores.
+- Áudio transcrito e imagem com OCR no atendimento.
+- Catálogo estruturado (produtos com estoque) e fechamento de pedido.
+- Métricas: taxa de resolução automática, tempo de primeira resposta, handoffs.
+
+## Licença
+
+MIT — Gabriel Gama de Sousa Rezende.
