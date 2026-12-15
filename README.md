@@ -1,3 +1,13 @@
+---
+title: Assistente de WhatsApp com IA
+emoji: 💬
+colorFrom: green
+colorTo: blue
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Assistente de atendimento no WhatsApp com IA
 
 Assistente de atendimento para pequenos negócios que responde clientes no
@@ -34,7 +44,7 @@ loja fictícia, e o webhook já segue o formato oficial da WhatsApp Cloud API
   no log (modo demonstração).
 - **Página de demonstração** em `/` e `/demo`: chat estilo WhatsApp, em
   português, responsivo, com botões de perguntas frequentes e aviso de
-  cold start do Render.
+  cold start do plano gratuito.
 
 ## Arquitetura
 
@@ -139,6 +149,21 @@ de deploy (Render, etc.) ou um arquivo `.env` local fora do Git.
 Observações da plataforma: fora da janela de 24 horas desde a última mensagem
 do cliente, a Meta exige templates aprovados para iniciar conversa; este MVP
 responde dentro da janela, que é o caso típico de atendimento receptivo.
+
+## Deploy no Hugging Face Spaces (gratuito, sem cartão)
+
+O `Dockerfile` já está no formato esperado pelo Spaces (porta 7860, usuário
+não-root, SQLite da demo em `/tmp`) e o front matter no topo deste README
+configura o Space (`sdk: docker`, `app_port: 7860`). Para publicar: crie um
+Space em <https://huggingface.co/new-space> com SDK **Docker** e hardware
+**CPU Basic** (gratuito), e envie os arquivos deste repositório para o
+repositório do Space (ele tem Git próprio). Variáveis opcionais em
+Settings → Variables and secrets: `OPENAI_API_KEY` (sem ela, fallback
+extrativo) e, para número real, `WHATSAPP_TOKEN`,
+`WHATSAPP_PHONE_NUMBER_ID` e `WHATSAPP_VERIFY_TOKEN`. O Space gratuito
+hiberna após cerca de 48h sem visitas; a primeira abertura depois disso
+demora um pouco (cold start). O banco SQLite é efêmero: a loja de exemplo
+é recriada a cada inicialização.
 
 ## Deploy no Render (plano gratuito)
 
