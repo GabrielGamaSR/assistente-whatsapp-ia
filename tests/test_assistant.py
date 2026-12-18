@@ -14,8 +14,21 @@ def client(tmp_path, monkeypatch):
     ):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("WHATSAPP_VERIFY_TOKEN", "token-de-teste")
+    # Admin de teste para os endpoints de gestão (JWT).
+    monkeypatch.setenv("ADMIN_USERNAME", "admin")
+    monkeypatch.setenv("ADMIN_PASSWORD", "senha-de-teste")
+    monkeypatch.delenv("ADMIN_PASSWORD_HASH", raising=False)
+    monkeypatch.setenv("JWT_SECRET_KEY", "segredo-de-teste-nao-usar-em-producao")
     app = create_app(f"sqlite:///{tmp_path}/teste.db")
     with TestClient(app) as test_client:
+        login = test_client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "senha-de-teste"},
+        )
+        assert login.status_code == 200
+        test_client.headers["Authorization"] = (
+            f"Bearer {login.json()['access_token']}"
+        )
         yield test_client
 
 
