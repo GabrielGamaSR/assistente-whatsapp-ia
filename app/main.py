@@ -16,6 +16,7 @@ Endpoints de gestão (exigem JWT de admin no header Authorization):
 - GET  /api/conversations/{id}       conversa com histórico
 - POST /api/conversations/{id}/handoff  assumir conversa (humano)
 - POST /api/conversations/{id}/resume   devolver conversa ao assistente
+- POST /api/conversations/{id}/reply    responder ao cliente pelo painel
 
 A demo pública e o webhook continuam abertos. As credenciais do admin e
 o segredo do JWT vêm de variáveis de ambiente (veja app/auth.py e o
@@ -43,7 +44,7 @@ from .auth import (
     require_admin,
 )
 from .database import Base, make_session_factory
-from .models import Business, Conversation, KnowledgeItem, Message
+from .models import Business, Conversation, KnowledgeItem, Message, utcnow
 from .schemas import (
     BusinessIn,
     BusinessOut,
@@ -54,6 +55,8 @@ from .schemas import (
     KnowledgeOut,
     LoginIn,
     MessageOut,
+    ReplyIn,
+    ReplyOut,
     TokenOut,
 )
 from .media import describe_image, transcribe_audio
@@ -77,7 +80,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "Atendimento automatizado no WhatsApp fundamentado na base de "
             "conhecimento do negócio, com transferência para humano."
         ),
-        version="0.3.0",
+        version="0.4.0",
     )
     session_factory: sessionmaker[Session] = make_session_factory(database_url)
     app.state.session_factory = session_factory
@@ -363,6 +366,44 @@ def create_app(database_url: str | None = None) -> FastAPI:
         db.commit()
         db.refresh(conversation)
         return conversation_out(db, conversation)
+
+    @app.post("/api/conversations/{conversation_id}/reply", response_model=ReplyOut, dependencies=[Depends(require_admin)])
+    def reply_conversation(
+        conversation_id: int, payload: ReplyIn, db: Session = Depends(get_db)
+    ) -> ReplyOut:
+        """Resposta manual da equipe pelo painel.
+
+        Registra a mensagem no histórico como atendente humano e assume a
+        conversa (status human), para o robô não responder por cima. O envio
+        de verdade pela Cloud API só acontece com WHATSAPP_TOKEN e
+        WHATSAPP_PHONE_NUMBER_ID configurados; sem eles, ``delivered`` volta
+        False e a mensagem fica só no histórico (modo demonstração).
+        """
+        conversation = db.get(Conversation, conversation_id)
+        if conversation is None:
+            raise HTTPException(status_code=404, detail="Conversa não encontrada")
+        message = Message(
+            conversation_id=conversation.id,
+            role="human",
+            content=payload.message,
+            source="resposta_manual",
+        )
+        db.add(message)
+        conversation.status = "human"
+        if not conversation.handoff_reason:
+            conversation.handoff_reason = "Respondida manualmente pela equipe"
+        conversation.updated_at = utcnow()
+        db.commit()
+        db.refresh(message)
+        delivered = send_whatsapp_message(
+            conversation.customer_id, payload.message
+        )
+        return ReplyOut(
+            conversation_id=conversation.id,
+            status=conversation.status,
+            delivered=delivered,
+            message=MessageOut.model_validate(message, from_attributes=True),
+        )
 
     return app
 

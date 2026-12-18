@@ -90,6 +90,10 @@
   .bolha.cliente { align-self: flex-end; background: #dcf8c6; border-top-right-radius: 2px; }
   .bolha.loja { align-self: flex-start; background: #f0f0f0; border-top-left-radius: 2px; }
   .bolha .fonte { display: block; margin-top: 5px; font-size: 11.5px; color: #667781; }
+  .responder { display: flex; gap: 8px; align-items: flex-end; margin-top: 14px; }
+  .responder textarea { flex: 1; min-height: 46px; max-height: 140px; }
+  .responder button { flex: none; }
+  .dica { font-size: 12px; color: #667781; margin-top: 6px; }
   .vazio { color: #667781; font-size: 14px; margin-top: 12px; }
   footer { font-size: 12.5px; color: #54656f; margin-top: 14px; text-align: center; }
   footer a { color: #075e54; }
@@ -479,7 +483,8 @@
     imagem_descrita: 'imagem descrita',
     audio_nao_interpretado: 'áudio não interpretado',
     image_nao_interpretado: 'imagem não interpretada',
-    fallback_midia: 'pediu texto ao cliente'
+    fallback_midia: 'pediu texto ao cliente',
+    resposta_manual: 'resposta manual da equipe'
   };
 
   async function carregarConversas() {
@@ -550,7 +555,60 @@
       historico.appendChild(bolha);
     });
     detalhe.appendChild(historico);
+
+    // Resposta manual: registra no histórico e, com o WhatsApp real
+    // configurado, envia ao cliente pela Cloud API.
+    const form = elemento('form', 'responder');
+    const campo = document.createElement('textarea');
+    campo.placeholder = 'Responder ao cliente como atendente humano...';
+    campo.maxLength = 4000;
+    campo.setAttribute('aria-label', 'Resposta ao cliente');
+    const enviar = elemento('button', '', 'Enviar resposta');
+    enviar.type = 'submit';
+    form.append(campo, enviar);
+    form.addEventListener('submit', (evento) => {
+      evento.preventDefault();
+      responderConversa(conversa.id, campo, enviar);
+    });
+    campo.addEventListener('keydown', (evento) => {
+      if (evento.key === 'Enter' && !evento.shiftKey) {
+        evento.preventDefault();
+        form.requestSubmit();
+      }
+    });
+    detalhe.appendChild(form);
+    detalhe.appendChild(elemento('p', 'dica',
+      'Enter envia, Shift+Enter quebra a linha. Ao responder, a conversa ' +
+      'fica com a equipe até você devolvê-la ao assistente.'));
     detalhe.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  async function responderConversa(id, campo, botao) {
+    const texto = campo.value.trim();
+    if (!texto) {
+      campo.focus();
+      return;
+    }
+    mostrarErro($('painel-erro'), '');
+    botao.disabled = true;
+    try {
+      const resultado = await api('/api/conversations/' + id + '/reply', {
+        method: 'POST',
+        body: JSON.stringify({ message: texto })
+      });
+      avisoOk(resultado.delivered
+        ? 'Resposta enviada ao cliente pelo WhatsApp.'
+        : 'Resposta registrada no histórico. O envio real pelo WhatsApp ' +
+          'não está configurado, então ela não saiu para o cliente.');
+      const conversa = await api('/api/conversations/' + id);
+      mostrarConversa(conversa);
+      await carregarConversas();
+    } catch (erro) {
+      if (erro.message !== 'nao-autorizado') {
+        mostrarErro($('painel-erro'), 'Não consegui enviar a resposta: ' + erro.message);
+      }
+      botao.disabled = false;
+    }
   }
 
   async function mudarStatus(id, acao) {

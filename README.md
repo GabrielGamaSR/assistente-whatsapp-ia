@@ -36,7 +36,8 @@ loja fictícia, e o webhook já segue o formato oficial da WhatsApp Cloud API
   relevante. Nunca inventa preço ou prazo.
 - **Histórico por cliente** e **handoff para humano**: cliente pede atendente,
   assunto fora da base ou baixa confiança marcam a conversa como
-  `human`; a equipe pode listar conversas, assumir e devolver ao assistente.
+  `human`; a equipe pode listar conversas, assumir, responder ao cliente
+  pelo painel e devolver ao assistente.
 - **Webhook no formato da WhatsApp Cloud API**: verificação
   (`hub.mode`/`hub.verify_token`/`hub.challenge`) e recebimento de mensagens
   de **texto, áudio e imagem** no formato oficial. Áudio é transcrito
@@ -59,6 +60,13 @@ loja fictícia, e o webhook já segue o formato oficial da WhatsApp Cloud API
   acompanhar as conversas com histórico, assumindo ou devolvendo cada uma
   ao assistente — sem precisar usar a API na mão. HTML/JS puro servido pelo
   FastAPI, token guardado só na sessão do navegador.
+- **Resposta manual pelo painel**: na conversa aberta, a equipe escreve e
+  envia a resposta ao cliente. A mensagem fica registrada no histórico como
+  atendente humano (`resposta_manual`) e a conversa fica com a equipe até
+  ser devolvida ao assistente. Com `WHATSAPP_TOKEN` e
+  `WHATSAPP_PHONE_NUMBER_ID` configurados, a resposta sai de verdade pela
+  Cloud API; sem eles, fica só no histórico e a API avisa com
+  `delivered: false` (o painel mostra o aviso na tela).
 
 ## Arquitetura
 
@@ -142,12 +150,19 @@ chave, o assistente usa o fallback extrativo e a demo continua funcionando.
 | GET | `/api/conversations/{id}` | Uma conversa com histórico 🔒 |
 | POST | `/api/conversations/{id}/handoff` | Equipe assume a conversa 🔒 |
 | POST | `/api/conversations/{id}/resume` | Devolve a conversa ao assistente 🔒 |
+| POST | `/api/conversations/{id}/reply` | Equipe responde ao cliente 🔒 |
 
 > 🔒 = exige JWT de administrador: faça login em `POST /api/auth/login`
 > com `{"username": "...", "password": "..."}` e envie o token retornado
 > no header `Authorization: Bearer <token>`. Sem token (ou com token
 > inválido/expirado), a resposta é `401`. A demo pública (`/`, `/demo`,
 > `/api/chat`) e o webhook do WhatsApp não pedem token.
+>
+> A resposta manual é `POST /api/conversations/{id}/reply` com
+> `{"message": "..."}` e retorna a mensagem registrada, o status da
+> conversa e `delivered`: `true` só quando a mensagem saiu pela WhatsApp
+> Cloud API (token + phone number ID configurados); sem envio real,
+> `delivered: false` e a mensagem fica apenas no histórico.
 
 ## Variáveis de ambiente
 

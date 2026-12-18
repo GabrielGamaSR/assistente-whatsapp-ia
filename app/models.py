@@ -66,9 +66,10 @@ class Message(Base):
     conversation_id: Mapped[int] = mapped_column(
         ForeignKey("conversations.id", ondelete="CASCADE"), index=True
     )
-    role: Mapped[str] = mapped_column(String(20))  # customer | assistant | system
+    role: Mapped[str] = mapped_column(String(20))  # customer | assistant | human | system
     content: Mapped[str] = mapped_column(Text)
-    source: Mapped[str] = mapped_column(String(30), default="")  # llm | extrativo | handoff
+    # llm | extrativo | handoff | resposta_manual | audio_transcrito | ...
+    source: Mapped[str] = mapped_column(String(30), default="")
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class LoginIn(BaseModel):
@@ -73,3 +73,24 @@ class ConversationOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     messages: list[MessageOut] = []
+
+
+class ReplyIn(BaseModel):
+    """Resposta manual da equipe pelo painel de gestão."""
+
+    message: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("message")
+    @classmethod
+    def message_not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("A mensagem não pode ser vazia")
+        return value
+
+
+class ReplyOut(BaseModel):
+    conversation_id: int
+    status: str  # conversa fica com a equipe (human) após a resposta manual
+    delivered: bool  # True só se saiu de verdade pela WhatsApp Cloud API
+    message: MessageOut

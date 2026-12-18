@@ -113,7 +113,8 @@ def _llm_answer(
             "content": item.content,
         }
         for item in reversed(history)
-        if item.role in {"customer", "assistant"}
+        # Resposta manual da equipe entra como fala da loja no contexto.
+        if item.role in {"customer", "assistant", "human"}
     ]
     messages = [
         {
