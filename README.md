@@ -45,6 +45,9 @@ loja fictícia, e o webhook já segue o formato oficial da WhatsApp Cloud API
 - **Página de demonstração** em `/` e `/demo`: chat estilo WhatsApp, em
   português, responsivo, com botões de perguntas frequentes e aviso de
   cold start do plano gratuito.
+- **Gestão protegida por JWT**: empresa, base de conhecimento e conversas
+  só com token de administrador (login em `POST /api/auth/login`); demo
+  pública e webhook do WhatsApp continuam abertos.
 
 ## Arquitetura
 
@@ -84,6 +87,20 @@ uvicorn app.main:app --reload
 Abra <http://localhost:8000/demo> e converse com a loja de exemplo.
 Documentação interativa da API em <http://localhost:8000/docs>.
 
+Para usar os endpoints de gestão localmente, defina o administrador e o
+segredo do JWT antes de subir o servidor:
+
+```bash
+export ADMIN_USERNAME=admin
+export ADMIN_PASSWORD_HASH="$(python -c "from app.auth import hash_password; print(hash_password('sua-senha'))")"
+export JWT_SECRET_KEY="$(python -c "import secrets; print(secrets.token_urlsafe(32))")"
+uvicorn app.main:app --reload
+```
+
+Sem essas variáveis, a gestão responde `503` (fechada por padrão) e a demo
+continua funcionando. Em vez do hash, `ADMIN_PASSWORD` aceita a senha em
+texto (comparação segura), mas o hash PBKDF2 é a forma recomendada.
+
 Testes:
 
 ```bash
@@ -103,23 +120,31 @@ chave, o assistente usa o fallback extrativo e a demo continua funcionando.
 | POST | `/api/chat` | Simula mensagem de cliente (demo) |
 | GET | `/webhook/whatsapp` | Verificação do webhook da Meta |
 | POST | `/webhook/whatsapp` | Recebe mensagens da Cloud API |
-| GET/PUT | `/api/business` | Dados da empresa |
-| GET/POST | `/api/knowledge` | Lista / cadastra itens da base |
-| PUT/DELETE | `/api/knowledge/{id}` | Edita / remove item da base |
-| GET | `/api/conversations` | Lista conversas com histórico |
-| GET | `/api/conversations/{id}` | Uma conversa com histórico |
-| POST | `/api/conversations/{id}/handoff` | Equipe assume a conversa |
-| POST | `/api/conversations/{id}/resume` | Devolve a conversa ao assistente |
+| POST | `/api/auth/login` | Login do administrador, retorna JWT |
+| GET/PUT | `/api/business` | Dados da empresa 🔒 |
+| GET/POST | `/api/knowledge` | Lista / cadastra itens da base 🔒 |
+| PUT/DELETE | `/api/knowledge/{id}` | Edita / remove item da base 🔒 |
+| GET | `/api/conversations` | Lista conversas com histórico 🔒 |
+| GET | `/api/conversations/{id}` | Uma conversa com histórico 🔒 |
+| POST | `/api/conversations/{id}/handoff` | Equipe assume a conversa 🔒 |
+| POST | `/api/conversations/{id}/resume` | Devolve a conversa ao assistente 🔒 |
 
-> **Atenção:** os endpoints de gestão não têm autenticação neste MVP de
-> demonstração. Antes de usar com um negócio real, proteja-os (por exemplo,
-> com JWT) e restrinja o CORS conforme o seu front-end.
+> 🔒 = exige JWT de administrador: faça login em `POST /api/auth/login`
+> com `{"username": "...", "password": "..."}` e envie o token retornado
+> no header `Authorization: Bearer <token>`. Sem token (ou com token
+> inválido/expirado), a resposta é `401`. A demo pública (`/`, `/demo`,
+> `/api/chat`) e o webhook do WhatsApp não pedem token.
 
 ## Variáveis de ambiente
 
 | Variável | Obrigatória | Descrição |
 | --- | --- | --- |
 | `DATABASE_URL` | Não | SQLite local por padrão; PostgreSQL em produção |
+| `ADMIN_USERNAME` | Para gestão | Usuário do administrador |
+| `ADMIN_PASSWORD_HASH` | Para gestão | Hash PBKDF2 da senha (`salt$hash_hex`), forma recomendada |
+| `ADMIN_PASSWORD` | Alternativa ao hash | Senha em texto, comparada com `compare_digest` |
+| `JWT_SECRET_KEY` | Para gestão | Segredo que assina os tokens JWT (HS256) |
+| `JWT_EXPIRE_MINUTES` | Não | Validade do token; padrão 720 (12 horas) |
 | `OPENAI_API_KEY` | Não | Chave do LLM; sem ela, fallback extrativo |
 | `OPENAI_BASE_URL` | Não | Padrão: `https://api.groq.com/openai/v1` |
 | `OPENAI_MODEL` | Não | Padrão: `openai/gpt-oss-120b` |
@@ -158,8 +183,9 @@ configura o Space (`sdk: docker`, `app_port: 7860`). Para publicar: crie um
 Space em <https://huggingface.co/new-space> com SDK **Docker** e hardware
 **CPU Basic** (gratuito), e envie os arquivos deste repositório para o
 repositório do Space (ele tem Git próprio). Variáveis opcionais em
-Settings → Variables and secrets: `OPENAI_API_KEY` (sem ela, fallback
-extrativo) e, para número real, `WHATSAPP_TOKEN`,
+Settings → Variables and secrets: `ADMIN_USERNAME`,
+`ADMIN_PASSWORD_HASH` e `JWT_SECRET_KEY` (para a gestão), `OPENAI_API_KEY`
+(sem ela, fallback extrativo) e, para número real, `WHATSAPP_TOKEN`,
 `WHATSAPP_PHONE_NUMBER_ID` e `WHATSAPP_VERIFY_TOKEN`. O Space gratuito
 hiberna após cerca de 48h sem visitas; a primeira abertura depois disso
 demora um pouco (cold start). O banco SQLite é efêmero: a loja de exemplo
@@ -169,14 +195,14 @@ demora um pouco (cold start). O banco SQLite é efêmero: a loja de exemplo
 
 O `render.yaml` cria o serviço web gratuito e um PostgreSQL gratuito, com
 `healthCheckPath: /health`. Depois do deploy, preencha no painel as variáveis
-marcadas como `sync: false` (`OPENAI_API_KEY`, `WHATSAPP_VERIFY_TOKEN` e,
+marcadas como `sync: false` (`ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`,
+`JWT_SECRET_KEY`, `OPENAI_API_KEY`, `WHATSAPP_VERIFY_TOKEN` e,
 se for usar número real, `WHATSAPP_TOKEN` e `WHATSAPP_PHONE_NUMBER_ID`).
 O plano gratuito hiberna sem uso: a primeira resposta pode levar cerca de
 50 segundos (cold start), como avisa a página de demonstração.
 
 ## Limitações honestas deste MVP
 
-- Endpoints de gestão sem autenticação (demonstração).
 - Busca TF-IDF: ótima para bases pequenas/médias; bases grandes ou perguntas
   muito parafraseadas se beneficiariam de embeddings vetoriais.
 - Só mensagens de texto: áudio, imagem e documentos do WhatsApp são
@@ -187,7 +213,7 @@ O plano gratuito hiberna sem uso: a primeira resposta pode levar cerca de
 
 ## Roadmap
 
-- Autenticação JWT nos endpoints de gestão e painel simples da equipe.
+- Painel simples da equipe sobre a API de gestão já protegida por JWT.
 - Embeddings vetoriais opcionais para bases maiores.
 - Áudio transcrito e imagem com OCR no atendimento.
 - Catálogo estruturado (produtos com estoque) e fechamento de pedido.
