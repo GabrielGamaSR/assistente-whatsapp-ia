@@ -6,6 +6,9 @@ Endpoints:
 - POST /api/chat                     simula uma mensagem de cliente (demo)
 - GET  /webhook/whatsapp             verificação do webhook (Meta)
 - POST /webhook/whatsapp             recebe mensagens da WhatsApp Cloud API
+- POST /api/auth/login               login do administrador (retorna JWT)
+
+Endpoints de gestão (exigem JWT de admin no header Authorization):
 - GET/PUT /api/business              dados da empresa
 - GET/POST/PUT/DELETE /api/knowledge base de conhecimento
 - GET  /api/conversations            lista conversas
@@ -13,9 +16,9 @@ Endpoints:
 - POST /api/conversations/{id}/handoff  assumir conversa (humano)
 - POST /api/conversations/{id}/resume   devolver conversa ao assistente
 
-Observação: os endpoints de gestão não têm autenticação neste MVP de
-demonstração. Antes de usar com um negócio real, proteja-os (ex.: JWT,
-como no projeto irmão api-gestao-documentos).
+A demo pública e o webhook continuam abertos. As credenciais do admin e
+o segredo do JWT vêm de variáveis de ambiente (veja app/auth.py e o
+README); sem elas, a gestão responde 503 em vez de ficar aberta.
 """
 
 from __future__ import annotations
@@ -31,6 +34,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .assistant import handle_message
+from .auth import (
+    auth_configured,
+    check_admin_credentials,
+    create_access_token,
+    expire_minutes,
+    require_admin,
+)
 from .database import Base, make_session_factory
 from .models import Business, Conversation, KnowledgeItem, Message
 from .schemas import (
@@ -41,7 +51,9 @@ from .schemas import (
     ConversationOut,
     KnowledgeIn,
     KnowledgeOut,
+    LoginIn,
     MessageOut,
+    TokenOut,
 )
 from .seed import seed_sample_data
 from .whatsapp import parse_webhook_payload, send_whatsapp_message
@@ -59,7 +71,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "Atendimento automatizado no WhatsApp fundamentado na base de "
             "conhecimento do negócio, com transferência para humano."
         ),
-        version="0.1.0",
+        version="0.2.0",
     )
     session_factory: sessionmaker[Session] = make_session_factory(database_url)
     app.state.session_factory = session_factory
@@ -135,15 +147,39 @@ def create_app(database_url: str | None = None) -> FastAPI:
         # A Meta espera 200 rápido; o corpo extra ajuda na demonstração/testes.
         return {"status": "ok", "processed": len(replies), "replies": replies}
 
-    # --- Empresa ----------------------------------------------------------
-    @app.get("/api/business", response_model=BusinessOut)
+    # --- Login do administrador -------------------------------------------
+    @app.post("/api/auth/login", response_model=TokenOut)
+    def login(payload: LoginIn) -> TokenOut:
+        if not auth_configured():
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Autenticação de gestão não configurada. Defina "
+                    "ADMIN_USERNAME, ADMIN_PASSWORD_HASH (ou ADMIN_PASSWORD) "
+                    "e JWT_SECRET_KEY."
+                ),
+            )
+        if not check_admin_credentials(payload.username, payload.password):
+            raise HTTPException(
+                status_code=401,
+                detail="Usuário ou senha inválidos",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return TokenOut(
+            access_token=create_access_token(payload.username),
+            expires_in=expire_minutes() * 60,
+        )
+
+    # --- Empresa (gestão, exige JWT) ---------------------------------------
+    # A dependência require_admin protege todas as rotas de gestão abaixo.
+    @app.get("/api/business", response_model=BusinessOut, dependencies=[Depends(require_admin)])
     def get_business(db: Session = Depends(get_db)) -> Business:
         business = db.scalar(select(Business).where(Business.id == 1))
         if business is None:
             raise HTTPException(status_code=404, detail="Empresa não cadastrada")
         return business
 
-    @app.put("/api/business", response_model=BusinessOut)
+    @app.put("/api/business", response_model=BusinessOut, dependencies=[Depends(require_admin)])
     def update_business(
         payload: BusinessIn, db: Session = Depends(get_db)
     ) -> Business:
@@ -158,11 +194,11 @@ def create_app(database_url: str | None = None) -> FastAPI:
         return business
 
     # --- Base de conhecimento ---------------------------------------------
-    @app.get("/api/knowledge", response_model=list[KnowledgeOut])
+    @app.get("/api/knowledge", response_model=list[KnowledgeOut], dependencies=[Depends(require_admin)])
     def list_knowledge(db: Session = Depends(get_db)) -> list[KnowledgeItem]:
         return list(db.scalars(select(KnowledgeItem).order_by(KnowledgeItem.id)).all())
 
-    @app.post("/api/knowledge", response_model=KnowledgeOut, status_code=201)
+    @app.post("/api/knowledge", response_model=KnowledgeOut, status_code=201, dependencies=[Depends(require_admin)])
     def create_knowledge(
         payload: KnowledgeIn, db: Session = Depends(get_db)
     ) -> KnowledgeItem:
@@ -172,7 +208,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         db.refresh(item)
         return item
 
-    @app.put("/api/knowledge/{item_id}", response_model=KnowledgeOut)
+    @app.put("/api/knowledge/{item_id}", response_model=KnowledgeOut, dependencies=[Depends(require_admin)])
     def update_knowledge(
         item_id: int, payload: KnowledgeIn, db: Session = Depends(get_db)
     ) -> KnowledgeItem:
@@ -185,7 +221,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         db.refresh(item)
         return item
 
-    @app.delete("/api/knowledge/{item_id}", status_code=204, response_model=None)
+    @app.delete("/api/knowledge/{item_id}", status_code=204, response_model=None, dependencies=[Depends(require_admin)])
     def delete_knowledge(item_id: int, db: Session = Depends(get_db)) -> Response:
         item = db.get(KnowledgeItem, item_id)
         if item is None:
@@ -212,14 +248,14 @@ def create_app(database_url: str | None = None) -> FastAPI:
             messages=[MessageOut.model_validate(m, from_attributes=True) for m in messages],
         )
 
-    @app.get("/api/conversations", response_model=list[ConversationOut])
+    @app.get("/api/conversations", response_model=list[ConversationOut], dependencies=[Depends(require_admin)])
     def list_conversations(db: Session = Depends(get_db)) -> list[ConversationOut]:
         conversations = db.scalars(
             select(Conversation).order_by(Conversation.updated_at.desc())
         ).all()
         return [conversation_out(db, conversation) for conversation in conversations]
 
-    @app.get("/api/conversations/{conversation_id}", response_model=ConversationOut)
+    @app.get("/api/conversations/{conversation_id}", response_model=ConversationOut, dependencies=[Depends(require_admin)])
     def get_conversation(
         conversation_id: int, db: Session = Depends(get_db)
     ) -> ConversationOut:
@@ -228,7 +264,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Conversa não encontrada")
         return conversation_out(db, conversation)
 
-    @app.post("/api/conversations/{conversation_id}/handoff", response_model=ConversationOut)
+    @app.post("/api/conversations/{conversation_id}/handoff", response_model=ConversationOut, dependencies=[Depends(require_admin)])
     def handoff_conversation(
         conversation_id: int, db: Session = Depends(get_db)
     ) -> ConversationOut:
@@ -241,7 +277,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         db.refresh(conversation)
         return conversation_out(db, conversation)
 
-    @app.post("/api/conversations/{conversation_id}/resume", response_model=ConversationOut)
+    @app.post("/api/conversations/{conversation_id}/resume", response_model=ConversationOut, dependencies=[Depends(require_admin)])
     def resume_conversation(
         conversation_id: int, db: Session = Depends(get_db)
     ) -> ConversationOut:
