@@ -21,6 +21,8 @@ a página de demonstração simula a conversa como se você fosse cliente de uma
 loja fictícia, e o webhook já segue o formato oficial da WhatsApp Cloud API
 (Meta) para conectar um número de verdade quando quiser.
 
+![Conversa na demonstração: pergunta sobre preço respondida com a fonte citada](docs/screenshots/conversa.jpg)
+
 ## O que funciona hoje
 
 - **Base de conhecimento editável via API**: dados da empresa (nome, descrição,
