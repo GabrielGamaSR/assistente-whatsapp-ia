@@ -2,10 +2,11 @@
 
 Endpoints:
 - GET  / e /demo                     página de demonstração (chat simulado)
+- GET  /admin                        painel web de gestão (login JWT)
 - GET  /health                       saúde do serviço
 - POST /api/chat                     simula uma mensagem de cliente (demo)
 - GET  /webhook/whatsapp             verificação do webhook (Meta)
-- POST /webhook/whatsapp             recebe mensagens da WhatsApp Cloud API
+- POST /webhook/whatsapp             recebe mensagens (texto/áudio/imagem)
 - POST /api/auth/login               login do administrador (retorna JWT)
 
 Endpoints de gestão (exigem JWT de admin no header Authorization):
@@ -33,7 +34,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from .assistant import handle_message
+from .assistant import handle_message, handle_unreadable_media
 from .auth import (
     auth_configured,
     check_admin_credentials,
@@ -55,8 +56,13 @@ from .schemas import (
     MessageOut,
     TokenOut,
 )
+from .media import describe_image, transcribe_audio
 from .seed import seed_sample_data
-from .whatsapp import parse_webhook_payload, send_whatsapp_message
+from .whatsapp import (
+    download_media,
+    parse_webhook_payload,
+    send_whatsapp_message,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -71,7 +77,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "Atendimento automatizado no WhatsApp fundamentado na base de "
             "conhecimento do negócio, com transferência para humano."
         ),
-        version="0.2.0",
+        version="0.3.0",
     )
     session_factory: sessionmaker[Session] = make_session_factory(database_url)
     app.state.session_factory = session_factory
@@ -91,6 +97,11 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @app.get("/demo", include_in_schema=False)
     def demo() -> FileResponse:
         return FileResponse(STATIC_DIR / "demo.html", media_type="text/html")
+
+    @app.get("/admin", include_in_schema=False)
+    def admin_panel() -> FileResponse:
+        # A página é pública; os dados só vêm da API de gestão com JWT.
+        return FileResponse(STATIC_DIR / "admin.html", media_type="text/html")
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -128,12 +139,23 @@ def create_app(database_url: str | None = None) -> FastAPI:
     async def receive_webhook(
         request: Request, db: Session = Depends(get_db)
     ) -> dict:
-        payload = await request.json()
+        # A Meta reenvia o evento em erro 5xx: este endpoint sempre
+        # responde 200, mesmo com payload inválido ou falha de mídia.
+        try:
+            payload = await request.json()
+        except Exception:  # noqa: BLE001
+            logger.exception("Payload do webhook não é JSON válido")
+            return {"status": "ok", "processed": 0, "replies": []}
         replies = []
         for incoming in parse_webhook_payload(payload):
-            result = handle_message(
-                db, incoming.customer_id, incoming.text, incoming.customer_name
-            )
+            try:
+                result, interpreted = _process_incoming(db, incoming)
+            except Exception:  # noqa: BLE001 - nunca 500 para a Meta
+                logger.exception(
+                    "Falha ao processar mensagem de %s", incoming.customer_id
+                )
+                db.rollback()
+                continue
             sent = send_whatsapp_message(incoming.customer_id, result.reply)
             replies.append(
                 {
@@ -142,10 +164,62 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     "status": result.status,
                     "handoff": result.handoff,
                     "sent_via_whatsapp": sent,
+                    "message_type": incoming.message_type,
+                    "interpreted_text": interpreted,
                 }
             )
-        # A Meta espera 200 rápido; o corpo extra ajuda na demonstração/testes.
+        # O corpo extra ajuda na demonstração/testes.
         return {"status": "ok", "processed": len(replies), "replies": replies}
+
+    def _process_incoming(db: Session, incoming) -> tuple:
+        """Texto vai direto ao motor; áudio/imagem são interpretados antes.
+
+        Retorna (AssistantReply, texto interpretado ou ""). Mídia que não
+        dá para baixar/transcrever/descrever vira pedido educado de texto.
+        """
+        if incoming.message_type == "text":
+            result = handle_message(
+                db, incoming.customer_id, incoming.text, incoming.customer_name
+            )
+            return result, ""
+        downloaded = download_media(incoming.media_id)
+        interpreted = ""
+        if downloaded is not None:
+            data, mime_type = downloaded
+            mime_type = mime_type or incoming.mime_type
+            if incoming.message_type == "audio":
+                interpreted = transcribe_audio(data, mime_type) or ""
+            else:
+                interpreted = (
+                    describe_image(data, mime_type, incoming.text) or ""
+                )
+        if not interpreted:
+            result = handle_unreadable_media(
+                db,
+                incoming.customer_id,
+                incoming.customer_name,
+                incoming.message_type,
+            )
+            return result, ""
+        if incoming.message_type == "audio":
+            message = interpreted
+            source = "audio_transcrito"
+        else:
+            # Legenda do cliente + descrição da imagem alimentam a busca.
+            message = (
+                f"{incoming.text}\n[Imagem: {interpreted}]"
+                if incoming.text
+                else f"[Imagem: {interpreted}]"
+            )
+            source = "imagem_descrita"
+        result = handle_message(
+            db,
+            incoming.customer_id,
+            message,
+            incoming.customer_name,
+            customer_source=source,
+        )
+        return result, interpreted
 
     # --- Login do administrador -------------------------------------------
     @app.post("/api/auth/login", response_model=TokenOut)

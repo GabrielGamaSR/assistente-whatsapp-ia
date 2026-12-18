@@ -39,15 +39,26 @@ loja fictícia, e o webhook já segue o formato oficial da WhatsApp Cloud API
   `human`; a equipe pode listar conversas, assumir e devolver ao assistente.
 - **Webhook no formato da WhatsApp Cloud API**: verificação
   (`hub.mode`/`hub.verify_token`/`hub.challenge`) e recebimento de mensagens
-  no formato oficial. O envio de volta só acontece com `WHATSAPP_TOKEN` e
-  `WHATSAPP_PHONE_NUMBER_ID` configurados; sem eles, a resposta é registrada
-  no log (modo demonstração).
+  de **texto, áudio e imagem** no formato oficial. Áudio é transcrito
+  (Whisper via API compatível com OpenAI) e imagem é descrita com OCR por
+  modelo de visão; o texto interpretado entra no motor do assistente e fica
+  marcado no histórico (`audio_transcrito` / `imagem_descrita`). Baixar a
+  mídia exige `WHATSAPP_TOKEN`; sem token, sem chave de IA ou em qualquer
+  falha de mídia, o assistente pede o texto de forma educada — o webhook
+  nunca retorna erro 5xx (a Meta reenviaria o evento). O envio de volta só
+  acontece com `WHATSAPP_TOKEN` e `WHATSAPP_PHONE_NUMBER_ID` configurados;
+  sem eles, a resposta é registrada no log (modo demonstração).
 - **Página de demonstração** em `/` e `/demo`: chat estilo WhatsApp, em
   português, responsivo, com botões de perguntas frequentes e aviso de
   cold start do plano gratuito.
 - **Gestão protegida por JWT**: empresa, base de conhecimento e conversas
   só com token de administrador (login em `POST /api/auth/login`); demo
   pública e webhook do WhatsApp continuam abertos.
+- **Painel web de gestão em `/admin`**: tela de login e, depois de entrar,
+  editar/adicionar/remover itens da base, editar os dados da empresa e
+  acompanhar as conversas com histórico, assumindo ou devolvendo cada uma
+  ao assistente — sem precisar usar a API na mão. HTML/JS puro servido pelo
+  FastAPI, token guardado só na sessão do navegador.
 
 ## Arquitetura
 
@@ -55,8 +66,8 @@ loja fictícia, e o webhook já segue o formato oficial da WhatsApp Cloud API
 Cliente (WhatsApp real ou demo)
         │
         ▼
-POST /webhook/whatsapp ─┐
-POST /api/chat (demo) ──┴─► Motor do assistente (app/assistant.py)
+POST /webhook/whatsapp ─┐  áudio → transcrição · imagem → descrição/OCR
+POST /api/chat (demo) ──┴─► (app/media.py) ─► Motor do assistente (app/assistant.py)
                               │ 1. detecta pedido de humano / saudação
                               │ 2. busca TF-IDF na base (app/knowledge.py)
                               │ 3. responde via LLM fundamentado (app/llm.py)
@@ -85,6 +96,8 @@ uvicorn app.main:app --reload
 ```
 
 Abra <http://localhost:8000/demo> e converse com a loja de exemplo.
+O painel de gestão fica em <http://localhost:8000/admin> (login do
+administrador configurado abaixo).
 Documentação interativa da API em <http://localhost:8000/docs>.
 
 Para usar os endpoints de gestão localmente, defina o administrador e o
@@ -116,10 +129,11 @@ chave, o assistente usa o fallback extrativo e a demo continua funcionando.
 | Método | Rota | Descrição |
 | --- | --- | --- |
 | GET | `/` ou `/demo` | Página de demonstração |
+| GET | `/admin` | Painel web de gestão (login JWT) |
 | GET | `/health` | Saúde do serviço |
 | POST | `/api/chat` | Simula mensagem de cliente (demo) |
 | GET | `/webhook/whatsapp` | Verificação do webhook da Meta |
-| POST | `/webhook/whatsapp` | Recebe mensagens da Cloud API |
+| POST | `/webhook/whatsapp` | Recebe mensagens de texto, áudio e imagem da Cloud API |
 | POST | `/api/auth/login` | Login do administrador, retorna JWT |
 | GET/PUT | `/api/business` | Dados da empresa 🔒 |
 | GET/POST | `/api/knowledge` | Lista / cadastra itens da base 🔒 |
@@ -148,6 +162,8 @@ chave, o assistente usa o fallback extrativo e a demo continua funcionando.
 | `OPENAI_API_KEY` | Não | Chave do LLM; sem ela, fallback extrativo |
 | `OPENAI_BASE_URL` | Não | Padrão: `https://api.groq.com/openai/v1` |
 | `OPENAI_MODEL` | Não | Padrão: `openai/gpt-oss-120b` |
+| `OPENAI_TRANSCRIPTION_MODEL` | Não | Modelo de transcrição de áudio; padrão `whisper-large-v3-turbo` |
+| `OPENAI_VISION_MODEL` | Não | Modelo de visão para imagem/OCR; padrão `qwen/qwen3.8-27b` |
 | `WHATSAPP_VERIFY_TOKEN` | Para webhook real | Token inventado por você, cadastrado também na Meta |
 | `WHATSAPP_TOKEN` | Para envio real | Token de acesso da Cloud API |
 | `WHATSAPP_PHONE_NUMBER_ID` | Para envio real | ID do número no painel da Meta |
@@ -168,8 +184,9 @@ de deploy (Render, etc.) ou um arquivo `.env` local fora do Git.
    `https://SEU-DOMINIO/webhook/whatsapp`, informe o mesmo
    `WHATSAPP_VERIFY_TOKEN` e assine o campo **messages**.
 5. Envie uma mensagem para o número de teste da Meta (ou para o seu número
-   comercial verificado) e confira a resposta automática. Acompanhe as
-   conversas em `GET /api/conversations`.
+   comercial verificado) e confira a resposta automática — vale texto,
+   áudio e foto. Acompanhe as conversas no painel `/admin` (ou em
+   `GET /api/conversations`).
 
 Observações da plataforma: fora da janela de 24 horas desde a última mensagem
 do cliente, a Meta exige templates aprovados para iniciar conversa; este MVP
@@ -205,17 +222,14 @@ O plano gratuito hiberna sem uso: a primeira resposta pode levar cerca de
 
 - Busca TF-IDF: ótima para bases pequenas/médias; bases grandes ou perguntas
   muito parafraseadas se beneficiariam de embeddings vetoriais.
-- Só mensagens de texto: áudio, imagem e documentos do WhatsApp são
-  ignorados pelo webhook (poderiam virar handoff ou OCR, como no projeto
-  irmão de gestão de documentos).
-- Sem painel administrativo visual: gestão por API (`/docs`).
+- Documentos, vídeos e figurinhas do WhatsApp ainda são ignorados pelo
+  webhook (texto, áudio e imagem são interpretados).
 - Sem templates de mensagem da Meta (conversa iniciada pela empresa).
 
 ## Roadmap
 
-- Painel simples da equipe sobre a API de gestão já protegida por JWT.
 - Embeddings vetoriais opcionais para bases maiores.
-- Áudio transcrito e imagem com OCR no atendimento.
+- Documentos do WhatsApp com OCR no atendimento.
 - Catálogo estruturado (produtos com estoque) e fechamento de pedido.
 - Métricas: taxa de resolução automática, tempo de primeira resposta, handoffs.
 

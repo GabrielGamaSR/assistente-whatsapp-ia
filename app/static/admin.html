@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de gestão — Assistente WhatsApp com IA</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #ece5dd; color: #111b21; min-height: 100vh; padding: 16px;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  .header {
+    background: #075e54; color: #fff; border-radius: 16px 16px 0 0;
+    padding: 14px 18px; display: flex; align-items: center; gap: 12px;
+  }
+  .avatar {
+    width: 42px; height: 42px; border-radius: 50%; background: #25d366;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 18px; color: #075e54; flex: none;
+  }
+  .header .nome { font-weight: 600; font-size: 16px; }
+  .header .status { font-size: 12px; opacity: .85; }
+  .header .spacer { flex: 1; }
+  .card {
+    background: #fff; border-radius: 0 0 16px 16px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.18); padding: 18px;
+  }
+  .card.solo { border-radius: 16px; max-width: 420px; margin: 8vh auto 0; }
+  h2 { font-size: 17px; margin: 0 0 12px; color: #075e54; }
+  h3 { font-size: 15px; margin: 18px 0 8px; color: #075e54; }
+  label { display: block; font-size: 13px; color: #54656f; margin: 10px 0 4px; }
+  input[type=text], input[type=password], textarea, select {
+    width: 100%; border: 1px solid #cfd8dc; border-radius: 10px;
+    padding: 10px 12px; font-size: 15px; outline: none; font-family: inherit;
+  }
+  input:focus, textarea:focus { border-color: #25d366; }
+  textarea { min-height: 84px; resize: vertical; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-top: 12px; }
+  .check input { width: 18px; height: 18px; }
+  button {
+    border: none; border-radius: 999px; padding: 10px 18px; font-size: 14px;
+    cursor: pointer; background: #25d366; color: #fff; font-weight: 600;
+  }
+  button:hover { background: #1eb856; }
+  button:disabled { opacity: .5; cursor: wait; }
+  button.secundario { background: #fff; color: #075e54; border: 1px solid #25d366; }
+  button.secundario:hover { background: #e7f8ee; }
+  button.perigo { background: #fff; color: #b3261e; border: 1px solid #e0a49f; }
+  button.perigo:hover { background: #fdecea; }
+  button.pequeno { padding: 6px 12px; font-size: 13px; }
+  .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .erro {
+    background: #fdecea; border: 1px solid #e0a49f; color: #7a1a14;
+    border-radius: 10px; padding: 10px 14px; font-size: 14px; margin: 12px 0;
+    display: none;
+  }
+  .ok {
+    background: #e7f8ee; border: 1px solid #9adbb0; color: #14532d;
+    border-radius: 10px; padding: 10px 14px; font-size: 14px; margin: 12px 0;
+    display: none;
+  }
+  .abas { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  .abas button { background: #f0f0f0; color: #075e54; }
+  .abas button.ativa { background: #075e54; color: #fff; }
+  .item {
+    border: 1px solid #e2e8ea; border-radius: 12px; padding: 12px 14px;
+    margin-top: 10px;
+  }
+  .item .titulo { font-weight: 600; }
+  .item .meta { font-size: 12.5px; color: #667781; margin-top: 2px; }
+  .item .conteudo { font-size: 14px; margin-top: 6px; white-space: pre-wrap; }
+  .item .acoes { margin-top: 10px; }
+  .selo {
+    display: inline-block; font-size: 11.5px; font-weight: 700;
+    border-radius: 999px; padding: 2px 9px; vertical-align: middle;
+  }
+  .selo.bot { background: #dcf8c6; color: #14532d; }
+  .selo.human { background: #fdf3c6; color: #5b4b00; }
+  .selo.inativo { background: #eceff1; color: #54656f; }
+  .conversa { cursor: pointer; }
+  .conversa:hover { border-color: #25d366; }
+  .historico { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .bolha {
+    max-width: 82%; padding: 8px 12px; border-radius: 10px; font-size: 14.5px;
+    line-height: 1.45; white-space: pre-wrap; word-wrap: break-word;
+    box-shadow: 0 1px 1px rgba(0,0,0,.12);
+  }
+  .bolha.cliente { align-self: flex-end; background: #dcf8c6; border-top-right-radius: 2px; }
+  .bolha.loja { align-self: flex-start; background: #f0f0f0; border-top-left-radius: 2px; }
+  .bolha .fonte { display: block; margin-top: 5px; font-size: 11.5px; color: #667781; }
+  .vazio { color: #667781; font-size: 14px; margin-top: 12px; }
+  footer { font-size: 12.5px; color: #54656f; margin-top: 14px; text-align: center; }
+  footer a { color: #075e54; }
+  .oculto { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Login -->
+  <div class="card solo" id="tela-login">
+    <h2>Painel de gestão</h2>
+    <p style="font-size:14px;color:#54656f;margin:0">
+      Entre com o usuário e a senha do administrador para editar a base de
+      conhecimento, os dados da empresa e acompanhar as conversas.
+    </p>
+    <div class="erro" id="login-erro"></div>
+    <form id="form-login">
+      <label for="login-usuario">Usuário</label>
+      <input id="login-usuario" type="text" autocomplete="username" required>
+      <label for="login-senha">Senha</label>
+      <input id="login-senha" type="password" autocomplete="current-password" required>
+      <div class="acoes">
+        <button type="submit" id="login-botao">Entrar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Painel -->
+  <div id="tela-painel" class="oculto">
+    <div class="header">
+      <div class="avatar">PH</div>
+      <div>
+        <div class="nome" id="painel-empresa">Painel de gestão</div>
+        <div class="status">assistente virtual · gestão</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="secundario pequeno" id="botao-sair" type="button">Sair</button>
+    </div>
+    <div class="card">
+      <div class="abas">
+        <button type="button" data-aba="base" class="ativa">Base de conhecimento</button>
+        <button type="button" data-aba="empresa">Empresa</button>
+        <button type="button" data-aba="conversas">Conversas</button>
+      </div>
+      <div class="erro" id="painel-erro"></div>
+      <div class="ok" id="painel-ok"></div>
+
+      <!-- Aba: base de conhecimento -->
+      <section id="aba-base">
+        <h3 id="base-form-titulo">Novo item</h3>
+        <form id="form-base">
+          <input type="hidden" id="base-id">
+          <label for="base-titulo">Título</label>
+          <input id="base-titulo" type="text" maxlength="180" required
+                 placeholder="Ex.: Caderno universitário">
+          <label for="base-categoria">Categoria</label>
+          <input id="base-categoria" type="text" maxlength="80" value="geral"
+                 placeholder="Ex.: produtos, entrega, pagamento">
+          <label for="base-conteudo">Conteúdo (o que o assistente pode responder)</label>
+          <textarea id="base-conteudo" required
+                    placeholder="Ex.: O caderno universitário de 10 matérias custa R$ 24,90."></textarea>
+          <label class="check">
+            <input id="base-ativo" type="checkbox" checked>
+            Ativo (o assistente usa este item nas respostas)
+          </label>
+          <div class="acoes">
+            <button type="submit" id="base-salvar">Adicionar item</button>
+            <button type="button" class="secundario oculto" id="base-cancelar">Cancelar edição</button>
+          </div>
+        </form>
+        <h3>Itens cadastrados</h3>
+        <div id="base-lista"></div>
+      </section>
+
+      <!-- Aba: empresa -->
+      <section id="aba-empresa" class="oculto">
+        <h3>Dados da empresa</h3>
+        <form id="form-empresa">
+          <label for="empresa-nome">Nome</label>
+          <input id="empresa-nome" type="text" maxlength="160" required>
+          <label for="empresa-descricao">Descrição</label>
+          <textarea id="empresa-descricao"></textarea>
+          <label for="empresa-horarios">Horário de funcionamento</label>
+          <textarea id="empresa-horarios"
+                    placeholder="Ex.: Segunda a sexta das 8h às 18h; sábado das 8h às 13h."></textarea>
+          <label for="empresa-endereco">Endereço</label>
+          <input id="empresa-endereco" type="text">
+          <label for="empresa-telefone">Telefone</label>
+          <input id="empresa-telefone" type="text">
+          <div class="acoes">
+            <button type="submit">Salvar dados da empresa</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Aba: conversas -->
+      <section id="aba-conversas" class="oculto">
+        <div class="acoes" style="margin-top:0">
+          <button type="button" class="secundario pequeno" id="conversas-atualizar">Atualizar lista</button>
+        </div>
+        <div id="conversas-lista"></div>
+        <div id="conversa-detalhe"></div>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    Painel de gestão do assistente — acesso protegido por login (JWT).
+    Demonstração pública em <a href="/demo">/demo</a> · API em <a href="/docs">/docs</a>.
+  </footer>
+</div>
+
+<script>
+  'use strict';
+  // Token só na sessão do navegador; nenhuma chave fica no front-end.
+  const CHAVE_TOKEN = 'admin_token';
+  let token = sessionStorage.getItem(CHAVE_TOKEN) || '';
+
+  const $ = (id) => document.getElementById(id);
+  const telaLogin = $('tela-login');
+  const telaPainel = $('tela-painel');
+
+  function mostrarErro(el, mensagem) {
+    el.textContent = mensagem;
+    el.style.display = mensagem ? 'block' : 'none';
+  }
+  function avisoOk(mensagem) {
+    const el = $('painel-ok');
+    el.textContent = mensagem;
+    el.style.display = mensagem ? 'block' : 'none';
+    if (mensagem) setTimeout(() => { el.style.display = 'none'; }, 4000);
+  }
+
+  function sair(mensagem) {
+    token = '';
+    sessionStorage.removeItem(CHAVE_TOKEN);
+    telaPainel.classList.add('oculto');
+    telaLogin.classList.remove('oculto');
+    if (mensagem) mostrarErro($('login-erro'), mensagem);
+  }
+
+  // Chamada autenticada à API de gestão. 401/503 voltam para o login.
+  async function api(caminho, opcoes) {
+    const resposta = await fetch(caminho, Object.assign({}, opcoes, {
+      headers: Object.assign(
+        { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        (opcoes && opcoes.headers) || {}
+      )
+    }));
+    if (resposta.status === 401) {
+      sair('Sessão expirada ou inválida. Entre novamente.');
+      throw new Error('nao-autorizado');
+    }
+    if (resposta.status === 503) {
+      sair('Gestão não configurada no servidor (variáveis do administrador).');
+      throw new Error('nao-configurado');
+    }
+    if (!resposta.ok) {
+      let detalhe = 'Erro ' + resposta.status;
+      try {
+        const corpo = await resposta.json();
+        if (corpo && corpo.detail) {
+          detalhe = typeof corpo.detail === 'string'
+            ? corpo.detail : JSON.stringify(corpo.detail);
+        }
+      } catch (e) { /* mantém o erro genérico */ }
+      throw new Error(detalhe);
+    }
+    if (resposta.status === 204) return null;
+    return resposta.json();
+  }
+
+  function elemento(tag, classe, texto) {
+    const el = document.createElement(tag);
+    if (classe) el.className = classe;
+    if (texto !== undefined) el.textContent = texto;
+    return el;
+  }
+
+  // --- Login -------------------------------------------------------------
+  $('form-login').addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    mostrarErro($('login-erro'), '');
+    $('login-botao').disabled = true;
+    try {
+      const resposta = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: $('login-usuario').value.trim(),
+          password: $('login-senha').value
+        })
+      });
+      if (resposta.status === 401) throw new Error('Usuário ou senha inválidos.');
+      if (resposta.status === 503) {
+        throw new Error('Gestão não configurada no servidor (variáveis do administrador).');
+      }
+      if (!resposta.ok) throw new Error('Erro ' + resposta.status + ' ao entrar.');
+      const dados = await resposta.json();
+      token = dados.access_token;
+      sessionStorage.setItem(CHAVE_TOKEN, token);
+      $('login-senha').value = '';
+      await abrirPainel();
+    } catch (erro) {
+      mostrarErro($('login-erro'), erro.message);
+    } finally {
+      $('login-botao').disabled = false;
+    }
+  });
+
+  $('botao-sair').addEventListener('click', () => sair(''));
+
+  async function abrirPainel() {
+    telaLogin.classList.add('oculto');
+    telaPainel.classList.remove('oculto');
+    mostrarErro($('painel-erro'), '');
+    await Promise.all([carregarBase(), carregarEmpresa(), carregarConversas()]);
+  }
+
+  // --- Abas --------------------------------------------------------------
+  document.querySelectorAll('.abas button').forEach((botao) => {
+    botao.addEventListener('click', () => {
+      document.querySelectorAll('.abas button').forEach(
+        (b) => b.classList.toggle('ativa', b === botao));
+      ['base', 'empresa', 'conversas'].forEach((aba) => {
+        $('aba-' + aba).classList.toggle('oculto', aba !== botao.dataset.aba);
+      });
+    });
+  });
+
+  // --- Base de conhecimento ----------------------------------------------
+  let itensBase = [];
+
+  async function carregarBase() {
+    try {
+      itensBase = await api('/api/knowledge');
+      desenharBase();
+    } catch (erro) {
+      if (erro.message !== 'nao-autorizado' && erro.message !== 'nao-configurado') {
+        mostrarErro($('painel-erro'), 'Não consegui carregar a base: ' + erro.message);
+      }
+    }
+  }
+
+  function desenharBase() {
+    const lista = $('base-lista');
+    lista.replaceChildren();
+    if (!itensBase.length) {
+      lista.appendChild(elemento('p', 'vazio', 'Nenhum item cadastrado ainda.'));
+      return;
+    }
+    itensBase.forEach((item) => {
+      const caixa = elemento('div', 'item');
+      const titulo = elemento('div', 'titulo', item.title + ' ');
+      if (!item.active) titulo.appendChild(elemento('span', 'selo inativo', 'inativo'));
+      caixa.appendChild(titulo);
+      caixa.appendChild(elemento('div', 'meta', 'Categoria: ' + item.category));
+      caixa.appendChild(elemento('div', 'conteudo', item.content));
+      const acoes = elemento('div', 'acoes');
+      const editar = elemento('button', 'secundario pequeno', 'Editar');
+      editar.type = 'button';
+      editar.addEventListener('click', () => editarItem(item));
+      const remover = elemento('button', 'perigo pequeno', 'Remover');
+      remover.type = 'button';
+      remover.addEventListener('click', () => removerItem(item));
+      acoes.append(editar, remover);
+      caixa.appendChild(acoes);
+      lista.appendChild(caixa);
+    });
+  }
+
+  function limparFormBase() {
+    $('base-id').value = '';
+    $('base-titulo').value = '';
+    $('base-categoria').value = 'geral';
+    $('base-conteudo').value = '';
+    $('base-ativo').checked = true;
+    $('base-form-titulo').textContent = 'Novo item';
+    $('base-salvar').textContent = 'Adicionar item';
+    $('base-cancelar').classList.add('oculto');
+  }
+
+  function editarItem(item) {
+    $('base-id').value = item.id;
+    $('base-titulo').value = item.title;
+    $('base-categoria').value = item.category;
+    $('base-conteudo').value = item.content;
+    $('base-ativo').checked = !!item.active;
+    $('base-form-titulo').textContent = 'Editar item';
+    $('base-salvar').textContent = 'Salvar alterações';
+    $('base-cancelar').classList.remove('oculto');
+    $('base-titulo').focus();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  $('base-cancelar').addEventListener('click', limparFormBase);
+
+  $('form-base').addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    mostrarErro($('painel-erro'), '');
+    const id = $('base-id').value;
+    const corpo = {
+      title: $('base-titulo').value.trim(),
+      category: $('base-categoria').value.trim() || 'geral',
+      content: $('base-conteudo').value.trim(),
+      active: $('base-ativo').checked
+    };
+    try {
+      if (id) {
+        await api('/api/knowledge/' + id, { method: 'PUT', body: JSON.stringify(corpo) });
+        avisoOk('Item atualizado.');
+      } else {
+        await api('/api/knowledge', { method: 'POST', body: JSON.stringify(corpo) });
+        avisoOk('Item adicionado à base.');
+      }
+      limparFormBase();
+      await carregarBase();
+    } catch (erro) {
+      if (erro.message !== 'nao-autorizado') {
+        mostrarErro($('painel-erro'), 'Não consegui salvar o item: ' + erro.message);
+      }
+    }
+  });
+
+  async function removerItem(item) {
+    if (!confirm('Remover o item "' + item.title + '" da base?')) return;
+    try {
+      await api('/api/knowledge/' + item.id, { method: 'DELETE' });
+      avisoOk('Item removido.');
+      if ($('base-id').value === String(item.id)) limparFormBase();
+      await carregarBase();
+    } catch (erro) {
+      if (erro.message !== 'nao-autorizado') {
+        mostrarErro($('painel-erro'), 'Não consegui remover: ' + erro.message);
+      }
+    }
+  }
+
+  // --- Empresa -------------------------------------------------------------
+  async function carregarEmpresa() {
+    try {
+      const empresa = await api('/api/business');
+      $('empresa-nome').value = empresa.name || '';
+      $('empresa-descricao').value = empresa.description || '';
+      $('empresa-horarios').value = empresa.opening_hours || '';
+      $('empresa-endereco').value = empresa.address || '';
+      $('empresa-telefone').value = empresa.phone || '';
+      if (empresa.name) $('painel-empresa').textContent = empresa.name;
+    } catch (erro) {
+      if (erro.message !== 'nao-autorizado' && erro.message !== 'nao-configurado') {
+        mostrarErro($('painel-erro'), 'Não consegui carregar a empresa: ' + erro.message);
+      }
+    }
+  }
+
+  $('form-empresa').addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    mostrarErro($('painel-erro'), '');
+    try {
+      const empresa = await api('/api/business', {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: $('empresa-nome').value.trim(),
+          description: $('empresa-descricao').value.trim(),
+          opening_hours: $('empresa-horarios').value.trim(),
+          address: $('empresa-endereco').value.trim(),
+          phone: $('empresa-telefone').value.trim()
+        })
+      });
+      if (empresa.name) $('painel-empresa').textContent = empresa.name;
+      avisoOk('Dados da empresa salvos.');
+    } catch (erro) {
+      if (erro.message !== 'nao-autorizado') {
+        mostrarErro($('painel-erro'), 'Não consegui salvar a empresa: ' + erro.message);
+      }
+    }
+  });
+
+  // --- Conversas -----------------------------------------------------------
+  const FONTES = {
+    llm: 'resposta da IA',
+    extrativo: 'resposta da base',
+    handoff: 'transferência para humano',
+    saudacao: 'saudação',
+    audio_transcrito: 'áudio transcrito',
+    imagem_descrita: 'imagem descrita',
+    audio_nao_interpretado: 'áudio não interpretado',
+    image_nao_interpretado: 'imagem não interpretada',
+    fallback_midia: 'pediu texto ao cliente'
+  };
+
+  async function carregarConversas() {
+    try {
+      const conversas = await api('/api/conversations');
+      desenharConversas(conversas);
+    } catch (erro) {
+      if (erro.message !== 'nao-autorizado' && erro.message !== 'nao-configurado') {
+        mostrarErro($('painel-erro'), 'Não consegui carregar as conversas: ' + erro.message);
+      }
+    }
+  }
+
+  function desenharConversas(conversas) {
+    const lista = $('conversas-lista');
+    lista.replaceChildren();
+    if (!conversas.length) {
+      lista.appendChild(elemento('p', 'vazio', 'Nenhuma conversa ainda.'));
+      return;
+    }
+    conversas.forEach((conversa) => {
+      const caixa = elemento('div', 'item conversa');
+      const nome = conversa.customer_name || conversa.customer_id;
+      const titulo = elemento('div', 'titulo', nome + ' ');
+      titulo.appendChild(elemento(
+        'span', 'selo ' + conversa.status,
+        conversa.status === 'human' ? 'com humano' : 'com o assistente'));
+      caixa.appendChild(titulo);
+      const ultima = conversa.messages[conversa.messages.length - 1];
+      caixa.appendChild(elemento('div', 'meta',
+        conversa.customer_id + ' · ' + conversa.messages.length + ' mensagens' +
+        (conversa.handoff_reason ? ' · ' + conversa.handoff_reason : '')));
+      if (ultima) caixa.appendChild(elemento('div', 'conteudo', ultima.content));
+      caixa.addEventListener('click', () => mostrarConversa(conversa));
+      lista.appendChild(caixa);
+    });
+  }
+
+  function mostrarConversa(conversa) {
+    const detalhe = $('conversa-detalhe');
+    detalhe.replaceChildren();
+    const nome = conversa.customer_name || conversa.customer_id;
+    detalhe.appendChild(elemento('h3', '', 'Conversa com ' + nome));
+
+    const acoes = elemento('div', 'acoes');
+    acoes.style.marginTop = '0';
+    if (conversa.status === 'human') {
+      const devolver = elemento('button', 'secundario pequeno', 'Devolver ao assistente');
+      devolver.type = 'button';
+      devolver.addEventListener('click', () => mudarStatus(conversa.id, 'resume'));
+      acoes.appendChild(devolver);
+    } else {
+      const assumir = elemento('button', 'pequeno', 'Assumir conversa');
+      assumir.type = 'button';
+      assumir.addEventListener('click', () => mudarStatus(conversa.id, 'handoff'));
+      acoes.appendChild(assumir);
+    }
+    detalhe.appendChild(acoes);
+
+    const historico = elemento('div', 'historico');
+    conversa.messages.forEach((mensagem) => {
+      const bolha = elemento(
+        'div',
+        'bolha ' + (mensagem.role === 'customer' ? 'cliente' : 'loja'),
+        mensagem.content);
+      const fonte = FONTES[mensagem.source];
+      if (fonte) bolha.appendChild(elemento('span', 'fonte', fonte));
+      historico.appendChild(bolha);
+    });
+    detalhe.appendChild(historico);
+    detalhe.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  async function mudarStatus(id, acao) {
+    try {
+      const conversa = await api(
+        '/api/conversations/' + id + '/' + acao, { method: 'POST' });
+      avisoOk(acao === 'handoff'
+        ? 'Conversa assumida pela equipe.'
+        : 'Conversa devolvida ao assistente.');
+      mostrarConversa(conversa);
+      await carregarConversas();
+    } catch (erro) {
+      if (erro.message !== 'nao-autorizado') {
+        mostrarErro($('painel-erro'), 'Não consegui mudar o status: ' + erro.message);
+      }
+    }
+  }
+
+  $('conversas-atualizar').addEventListener('click', carregarConversas);
+
+  // Se já há token na sessão, tenta abrir direto (401 volta ao login).
+  if (token) abrirPainel();
+</script>
+</body>
+</html>

@@ -134,10 +134,26 @@ def _llm_answer(
 
 
 def handle_message(
-    db: Session, customer_id: str, message: str, customer_name: str = ""
+    db: Session,
+    customer_id: str,
+    message: str,
+    customer_name: str = "",
+    customer_source: str = "",
 ) -> AssistantReply:
+    """Responde uma mensagem do cliente.
+
+    ``customer_source`` registra a origem no histórico quando o texto veio
+    de mídia interpretada (``audio_transcrito`` / ``imagem_descrita``).
+    """
     conversation = _get_or_create_conversation(db, customer_id, customer_name)
-    db.add(Message(conversation_id=conversation.id, role="customer", content=message))
+    db.add(
+        Message(
+            conversation_id=conversation.id,
+            role="customer",
+            content=message,
+            source=customer_source,
+        )
+    )
     db.flush()
 
     business = db.scalar(select(Business).where(Business.id == 1))
@@ -224,4 +240,69 @@ def handle_message(
         source="extrativo",
         confidence=confidence,
         sources=sources,
+    )
+
+
+MEDIA_FALLBACK_REPLIES = {
+    "audio": (
+        "Recebi seu áudio, mas não consegui ouvi-lo por aqui agora. "
+        "Você pode escrever sua pergunta em texto, por favor? Assim "
+        "respondo na hora."
+    ),
+    "image": (
+        "Recebi sua imagem, mas não consegui visualizá-la por aqui agora. "
+        "Você pode descrever em texto o que procura, por favor? Assim "
+        "respondo na hora."
+    ),
+}
+
+
+def handle_unreadable_media(
+    db: Session, customer_id: str, customer_name: str, media_type: str
+) -> AssistantReply:
+    """Mídia que não deu para baixar/interpretar: pede texto, sem quebrar.
+
+    Registra o recebimento e a resposta no histórico (a equipe vê no
+    painel que chegou um áudio/imagem) e mantém o status da conversa:
+    se já está com humano, não promete resposta automática.
+    """
+    conversation = _get_or_create_conversation(db, customer_id, customer_name)
+    label = "áudio" if media_type == "audio" else "imagem"
+    db.add(
+        Message(
+            conversation_id=conversation.id,
+            role="customer",
+            content=f"[{label} recebido]",
+            source=f"{media_type}_nao_interpretado",
+        )
+    )
+    if conversation.status == "human":
+        reply = (
+            "Sua conversa já está com nossa equipe. Um atendente humano "
+            "responde por aqui em instantes, dentro do horário de "
+            "funcionamento."
+        )
+        source = "handoff"
+        handoff = True
+    else:
+        reply = MEDIA_FALLBACK_REPLIES.get(
+            media_type, MEDIA_FALLBACK_REPLIES["image"]
+        )
+        source = "fallback_midia"
+        handoff = False
+    db.add(
+        Message(
+            conversation_id=conversation.id,
+            role="assistant",
+            content=reply,
+            source=source,
+        )
+    )
+    db.commit()
+    return AssistantReply(
+        conversation_id=conversation.id,
+        reply=reply,
+        status=conversation.status,
+        handoff=handoff,
+        source=source,
     )
