@@ -3,108 +3,898 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Assistente WhatsApp com IA — demonstração</title>
+<meta name="description" content="Assistente de atendimento no WhatsApp com IA: responde só com base no conhecimento da loja, com fontes citadas e transferência para atendente humano.">
+<title>Assistente de WhatsApp com IA — Demonstração</title>
 <style>
+  :root {
+    --ink: #0f172a;
+    --ink-2: #334155;
+    --muted: #64748b;
+    --line: #dbe4f0;
+    --surface: #ffffff;
+    --surface-soft: #f8fafc;
+    --green: #128c4a;
+    --green-bright: #25d366;
+    --teal: #075e54;
+    --cyan: #06b6d4;
+    --amber-bg: #fffbeb;
+    --amber-line: #fde68a;
+    --amber-text: #92400e;
+    --shadow: 0 18px 45px rgba(15, 23, 42, .10);
+    --shadow-sm: 0 8px 24px rgba(15, 23, 42, .07);
+    --radius: 20px;
+  }
+
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body {
-    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: #ece5dd; color: #111b21;
-    display: flex; flex-direction: column; align-items: center;
-    min-height: 100vh; padding: 16px;
+    margin: 0;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(circle at 8% -10%, rgba(37, 211, 102, .16), transparent 34rem),
+      radial-gradient(circle at 92% 0%, rgba(6, 182, 212, .13), transparent 30rem),
+      linear-gradient(180deg, #ecfdf3 0, #f7f9fc 340px, #f7f9fc 100%);
+    min-height: 100vh;
   }
-  .aviso {
-    max-width: 460px; width: 100%; background: #fff3cd; border: 1px solid #e6cf8a;
-    border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px;
+
+  a { color: inherit; }
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .58; }
+  :focus-visible {
+    outline: 3px solid rgba(18, 140, 74, .38);
+    outline-offset: 3px;
   }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: translateY(8px) scale(.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes blink {
+    0%, 80%, 100% { opacity: .25; transform: translateY(0); }
+    40% { opacity: 1; transform: translateY(-3px); }
+  }
+  .rise { animation: rise .65s cubic-bezier(.22, .8, .3, 1) both; }
+  .rise-1 { animation-delay: .08s; }
+  .rise-2 { animation-delay: .16s; }
+  .rise-3 { animation-delay: .24s; }
+
+  /* ---------- Topo ---------- */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    backdrop-filter: blur(16px);
+    background: rgba(255, 255, 255, .82);
+    border-bottom: 1px solid rgba(219, 228, 240, .85);
+  }
+  .topbar-inner {
+    width: min(1180px, calc(100% - 32px));
+    min-height: 64px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+    font-weight: 800;
+    letter-spacing: -.02em;
+    text-decoration: none;
+  }
+  .brand-mark {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--teal), var(--green) 58%, var(--green-bright));
+    box-shadow: 0 10px 24px rgba(18, 140, 74, .30);
+  }
+  .brand small {
+    display: block;
+    margin-top: 1px;
+    color: var(--muted);
+    font-size: .72rem;
+    font-weight: 650;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .top-links { display: flex; align-items: center; gap: 8px; }
+  .top-links a {
+    padding: 9px 13px;
+    border-radius: 999px;
+    color: var(--ink-2);
+    font-size: .9rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background .2s ease, color .2s ease, transform .2s ease;
+  }
+  .top-links a:hover { background: #e7f8ee; color: var(--teal); transform: translateY(-1px); }
+  .live-dot {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 12px;
+    border: 1px solid #bbf7d0;
+    border-radius: 999px;
+    background: #f0fdf4;
+    color: #166534;
+    font-size: .82rem;
+    font-weight: 750;
+  }
+  .live-dot::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 5px rgba(34, 197, 94, .14);
+  }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    width: min(1180px, calc(100% - 32px));
+    margin: 34px auto 0;
+    position: relative;
+    overflow: hidden;
+    border-radius: 30px;
+    color: #fff;
+    background:
+      radial-gradient(circle at 82% 12%, rgba(110, 231, 183, .34), transparent 18rem),
+      radial-gradient(circle at 12% 110%, rgba(103, 232, 249, .30), transparent 22rem),
+      linear-gradient(125deg, #052e2b 0%, #075e54 48%, #0b6e4f 100%);
+    box-shadow: 0 28px 70px rgba(5, 46, 43, .28);
+  }
+  .hero::after {
+    content: "";
+    position: absolute;
+    inset: auto -90px -150px auto;
+    width: 360px;
+    height: 360px;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 50%;
+    box-shadow: 0 0 0 48px rgba(255,255,255,.035), 0 0 0 96px rgba(255,255,255,.025);
+    pointer-events: none;
+  }
+  .hero-grid {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr);
+    gap: 42px;
+    align-items: center;
+    padding: clamp(34px, 6vw, 68px);
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+    padding: 7px 11px;
+    border: 1px solid rgba(255,255,255,.22);
+    border-radius: 999px;
+    background: rgba(255,255,255,.09);
+    color: #bbf7d0;
+    font-size: .78rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  h1 {
+    max-width: 720px;
+    margin: 0;
+    font-size: clamp(2.35rem, 5.6vw, 4.55rem);
+    line-height: .98;
+    letter-spacing: -.055em;
+  }
+  h1 .gradient-text {
+    background: linear-gradient(90deg, #86efac, #5eead4 52%, #67e8f9);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .hero-copy {
+    max-width: 680px;
+    margin: 22px 0 0;
+    color: #d1fae5;
+    font-size: clamp(1rem, 2vw, 1.16rem);
+    line-height: 1.65;
+  }
+  .hero-copy strong { color: #fff; }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin-top: 26px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 12px;
+    border: 1px solid rgba(255,255,255,.18);
+    border-radius: 999px;
+    background: rgba(255,255,255,.09);
+    color: #ecfdf5;
+    font-size: .86rem;
+    font-weight: 750;
+    backdrop-filter: blur(8px);
+  }
+  .badge svg { color: #6ee7b7; flex: 0 0 auto; }
+  .hero-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 30px;
+    padding: 15px 22px;
+    border-radius: 999px;
+    background: var(--green-bright);
+    color: #052e16;
+    font-weight: 850;
+    text-decoration: none;
+    box-shadow: 0 16px 34px rgba(37, 211, 102, .35);
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+  .hero-cta:hover { transform: translateY(-2px); box-shadow: 0 20px 40px rgba(37, 211, 102, .42); }
+
+  /* Cartão de exemplo no hero */
+  .preview-card {
+    padding: 20px;
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 24px;
+    background: rgba(255,255,255,.97);
+    color: var(--ink);
+    box-shadow: 0 24px 55px rgba(2, 6, 23, .28);
+    transform: rotate(1.2deg);
+  }
+  .preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .preview-head strong { font-size: .92rem; }
+  .preview-head span {
+    padding: 5px 9px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #065f46;
+    font-size: .72rem;
+    font-weight: 850;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .preview-chat {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+    border-radius: 16px;
+    background: #ece5dd;
+  }
+  .preview-bubble {
+    max-width: 88%;
+    padding: 9px 12px;
+    border-radius: 12px;
+    font-size: .9rem;
+    line-height: 1.5;
+    box-shadow: 0 1px 1px rgba(0,0,0,.12);
+  }
+  .preview-bubble.cliente {
+    align-self: flex-end;
+    background: #dcf8c6;
+    border-top-right-radius: 3px;
+  }
+  .preview-bubble.loja {
+    align-self: flex-start;
+    background: #fff;
+    border-top-left-radius: 3px;
+  }
+  .preview-bubble strong { color: #065f46; }
+  .preview-source {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 8px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #065f46;
+    font-size: .74rem;
+    font-weight: 800;
+  }
+  .preview-handoff {
+    align-self: center;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: #fdf3c6;
+    color: #5b4b00;
+    font-size: .78rem;
+    font-weight: 750;
+    text-align: center;
+  }
+
+  /* ---------- Conteúdo ---------- */
+  main {
+    width: min(1180px, calc(100% - 32px));
+    margin: 22px auto 0;
+    padding-bottom: 46px;
+  }
+  .notice {
+    display: flex;
+    gap: 13px;
+    align-items: flex-start;
+    padding: 15px 17px;
+    border: 1px solid var(--amber-line);
+    border-radius: 17px;
+    background: linear-gradient(90deg, var(--amber-bg), #fff7ed);
+    color: var(--amber-text);
+    box-shadow: var(--shadow-sm);
+    line-height: 1.55;
+  }
+  .notice svg { flex: 0 0 auto; margin-top: 2px; }
+  .notice strong { color: #78350f; }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 470px);
+    gap: 18px;
+    align-items: start;
+    margin-top: 18px;
+  }
+  .column { display: grid; gap: 18px; min-width: 0; }
+  .panel {
+    position: relative;
+    overflow: hidden;
+    padding: clamp(20px, 3vw, 28px);
+    border: 1px solid rgba(219, 228, 240, .95);
+    border-radius: var(--radius);
+    background: rgba(255,255,255,.94);
+    box-shadow: var(--shadow);
+  }
+  .panel::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 4px;
+    background: linear-gradient(90deg, var(--teal), var(--green-bright), var(--cyan));
+    opacity: .9;
+  }
+  .panel-kicker {
+    margin: 0 0 5px;
+    color: var(--green);
+    font-size: .74rem;
+    font-weight: 900;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+  }
+  h2 {
+    margin: 0;
+    font-size: clamp(1.28rem, 2.4vw, 1.65rem);
+    line-height: 1.15;
+    letter-spacing: -.035em;
+  }
+  .hint {
+    margin: 8px 0 0;
+    color: var(--muted);
+    line-height: 1.58;
+    font-size: .94rem;
+  }
+
+  .steps { display: grid; gap: 12px; margin-top: 18px; }
+  .step {
+    display: flex;
+    gap: 13px;
+    align-items: flex-start;
+    padding: 15px 16px;
+    border: 1px solid var(--line);
+    border-radius: 17px;
+    background: var(--surface-soft);
+    transition: transform .2s ease, border-color .2s ease;
+  }
+  .step:hover { transform: translateY(-2px); border-color: #a7f3d0; }
+  .step-number {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--teal), var(--green));
+    color: #fff;
+    font-weight: 900;
+  }
+  .step b { display: block; margin-bottom: 3px; }
+  .step p { margin: 0; color: var(--muted); font-size: .92rem; line-height: 1.55; }
+
+  .features {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-top: 18px;
+  }
+  .feature {
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 17px;
+    background: #fff;
+    transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+  }
+  .feature:hover {
+    transform: translateY(-3px);
+    border-color: #a7f3d0;
+    box-shadow: var(--shadow-sm);
+  }
+  .feature-icon {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 11px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #d1fae5, #cffafe);
+    color: var(--teal);
+  }
+  .feature b { display: block; margin-bottom: 4px; }
+  .feature p { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.55; }
+  .feature a { color: var(--teal); font-weight: 800; }
+
+  /* ---------- Celular / chat ---------- */
+  .phone-wrap { position: sticky; top: 88px; }
   .phone {
-    max-width: 460px; width: 100%; background: #fff; border-radius: 16px;
-    overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.18);
-    display: flex; flex-direction: column; height: min(78vh, 720px);
+    background: #fff;
+    border-radius: 28px;
+    overflow: hidden;
+    box-shadow: 0 28px 65px rgba(5, 46, 43, .25);
+    border: 1px solid rgba(219, 228, 240, .9);
+    display: flex;
+    flex-direction: column;
+    height: min(78vh, 740px);
+    min-height: 540px;
   }
-  .header {
-    background: #075e54; color: #fff; padding: 12px 16px;
-    display: flex; align-items: center; gap: 12px;
+  .chat-header {
+    background: linear-gradient(120deg, var(--teal), #0b6e4f);
+    color: #fff;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
   .avatar {
-    width: 42px; height: 42px; border-radius: 50%; background: #25d366;
-    display: flex; align-items: center; justify-content: center;
-    font-weight: 700; font-size: 18px; color: #075e54; flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--green-bright);
+    display: grid;
+    place-items: center;
+    font-weight: 850;
+    font-size: 17px;
+    color: #052e16;
+    flex: none;
+    box-shadow: 0 6px 16px rgba(0,0,0,.22);
   }
-  .header .nome { font-weight: 600; font-size: 16px; }
-  .header .status { font-size: 12px; opacity: .85; }
+  .chat-header .nome { font-weight: 750; font-size: 16px; letter-spacing: -.01em; }
+  .chat-header .status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    opacity: .9;
+    margin-top: 1px;
+  }
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #4ade80;
+    flex: none;
+  }
+  .status-dot.human { background: #facc15; }
+  .chat-header .spacer { flex: 1; }
+  .reset-btn {
+    border: 1px solid rgba(255,255,255,.35);
+    background: rgba(255,255,255,.10);
+    color: #fff;
+    border-radius: 999px;
+    padding: 7px 12px;
+    font-size: 12.5px;
+    font-weight: 750;
+    transition: background .2s ease, transform .2s ease;
+  }
+  .reset-btn:hover { background: rgba(255,255,255,.2); transform: translateY(-1px); }
+
+  .handoff-banner {
+    display: none;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 16px;
+    background: #fef9c3;
+    color: #713f12;
+    font-size: 13px;
+    font-weight: 700;
+    border-bottom: 1px solid #fde68a;
+  }
+  .handoff-banner.show { display: flex; }
+
   .chat {
-    flex: 1; overflow-y: auto; padding: 16px 12px;
-    background: #ece5dd;
-    display: flex; flex-direction: column; gap: 8px;
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 14px;
+    background:
+      radial-gradient(circle at 15% 10%, rgba(37, 211, 102, .07), transparent 12rem),
+      #ece5dd;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    scroll-behavior: smooth;
   }
   .bolha {
-    max-width: 82%; padding: 8px 12px; border-radius: 10px;
-    font-size: 14.5px; line-height: 1.45; white-space: pre-wrap;
-    box-shadow: 0 1px 1px rgba(0,0,0,.12); word-wrap: break-word;
+    max-width: 84%;
+    padding: 9px 12px 7px;
+    border-radius: 13px;
+    font-size: 14.5px;
+    line-height: 1.5;
+    box-shadow: 0 1px 1px rgba(0,0,0,.13);
+    overflow-wrap: break-word;
+    animation: pop .35s cubic-bezier(.22, .8, .3, 1) both;
   }
-  .cliente { align-self: flex-end; background: #dcf8c6; border-top-right-radius: 2px; }
-  .loja { align-self: flex-start; background: #fff; border-top-left-radius: 2px; }
+  .bolha .texto { white-space: pre-wrap; }
+  .bolha .hora {
+    display: block;
+    margin-top: 3px;
+    text-align: right;
+    font-size: 10.5px;
+    color: #8696a0;
+  }
+  .cliente { align-self: flex-end; background: #dcf8c6; border-top-right-radius: 3px; }
+  .loja { align-self: flex-start; background: #fff; border-top-left-radius: 3px; }
   .sistema {
-    align-self: center; background: #fdf3c6; color: #5b4b00;
-    font-size: 12.5px; text-align: center; max-width: 92%;
+    align-self: center;
+    background: #fdf3c6;
+    color: #5b4b00;
+    font-size: 12.5px;
+    font-weight: 650;
+    text-align: center;
+    max-width: 94%;
+    padding: 7px 13px;
+    border-radius: 999px;
   }
-  .fontes { display: block; margin-top: 6px; font-size: 11.5px; color: #667781; }
-  .atalhos { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 0; background: #f0f0f0; }
+  .fontes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed #d7dee3;
+  }
+  .fonte-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #065f46;
+    font-size: 11.5px;
+    font-weight: 800;
+  }
+  .digitando {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    padding: 13px 15px;
+  }
+  .digitando i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #8696a0;
+    animation: blink 1.2s infinite;
+  }
+  .digitando i:nth-child(2) { animation-delay: .18s; }
+  .digitando i:nth-child(3) { animation-delay: .36s; }
+
+  .atalhos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 12px 2px;
+    background: #f0f2f5;
+  }
   .atalhos button {
-    border: 1px solid #25d366; color: #075e54; background: #fff;
-    border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer;
+    border: 1px solid #a7f3d0;
+    color: var(--teal);
+    background: #fff;
+    border-radius: 999px;
+    padding: 7px 13px;
+    font-size: 13px;
+    font-weight: 700;
+    transition: background .2s ease, transform .2s ease, border-color .2s ease;
   }
-  .atalhos button:hover { background: #e7f8ee; }
-  .entrada { display: flex; gap: 8px; padding: 12px; background: #f0f0f0; }
+  .atalhos button:hover:not(:disabled) {
+    background: #e7f8ee;
+    border-color: var(--green-bright);
+    transform: translateY(-1px);
+  }
+  .entrada {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    padding: 12px;
+    background: #f0f2f5;
+  }
   .entrada input {
-    flex: 1; border: none; border-radius: 999px; padding: 12px 16px;
-    font-size: 15px; outline: none;
+    flex: 1;
+    min-width: 0;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 13px 17px;
+    font-size: 15px;
+    outline: none;
+    background: #fff;
+    transition: border-color .2s ease, box-shadow .2s ease;
   }
-  .entrada button {
-    border: none; border-radius: 50%; width: 48px; height: 48px; flex: none;
-    background: #25d366; color: #fff; font-size: 19px; cursor: pointer;
+  .entrada input:focus {
+    border-color: var(--green-bright);
+    box-shadow: 0 0 0 4px rgba(37, 211, 102, .16);
   }
-  .entrada button:disabled { opacity: .5; cursor: wait; }
-  footer { max-width: 460px; width: 100%; font-size: 12.5px; color: #54656f; margin-top: 12px; text-align: center; }
-  footer a { color: #075e54; }
+  .entrada .send {
+    border: none;
+    border-radius: 50%;
+    width: 50px;
+    height: 50px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, var(--green), var(--green-bright));
+    color: #fff;
+    box-shadow: 0 10px 22px rgba(18, 140, 74, .32);
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+  .entrada .send:hover:not(:disabled) {
+    transform: translateY(-2px) scale(1.03);
+    box-shadow: 0 14px 28px rgba(18, 140, 74, .38);
+  }
+  .phone-note {
+    margin: 12px 4px 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.55;
+    text-align: center;
+  }
+  .phone-note a { color: var(--teal); font-weight: 750; }
+
+  footer {
+    width: min(1180px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: 0 0 34px;
+    color: var(--muted);
+    font-size: .9rem;
+    line-height: 1.6;
+    text-align: center;
+  }
+  footer a { color: var(--teal); font-weight: 750; }
+
+  @media (max-width: 920px) {
+    .hero-grid { grid-template-columns: 1fr; gap: 30px; }
+    .preview-card { transform: none; max-width: 520px; }
+    .workspace { grid-template-columns: 1fr; }
+    .phone-wrap { position: static; order: -1; }
+    .phone { height: min(72vh, 680px); }
+  }
+  @media (max-width: 640px) {
+    .top-links a:not(.keep) { display: none; }
+    .features { grid-template-columns: 1fr; }
+    .hero { margin-top: 18px; border-radius: 24px; }
+    .phone { min-height: 500px; border-radius: 22px; }
+    .bolha { max-width: 90%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html, .chat { scroll-behavior: auto; }
+    *, *::before, *::after {
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important;
+    }
+    .preview-card { transform: none; }
+  }
 </style>
 </head>
 <body>
-  <div class="aviso">
-    <strong>Demonstração:</strong> a Papelaria Horizonte é uma loja fictícia e
-    nenhum WhatsApp real é usado aqui. Se a página demorar a responder na
-    primeira mensagem, é o <em>cold start</em> do plano gratuito de
-    hospedagem — aguarde alguns segundos e tente de novo.
-  </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/demo" aria-label="Assistente de WhatsApp com IA">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        </span>
+        <span>Assistente WhatsApp<small>Python · FastAPI · IA</small></span>
+      </a>
+      <nav class="top-links" aria-label="Links do projeto">
+        <span class="live-dot">Demo ao vivo</span>
+        <a href="/admin">Painel</a>
+        <a href="/docs">API</a>
+        <a class="keep" href="https://github.com/GabrielGamaSR/assistente-whatsapp-ia" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
 
-  <div class="phone">
-    <div class="header">
-      <div class="avatar">PH</div>
+  <section class="hero rise">
+    <div class="hero-grid">
       <div>
-        <div class="nome">Papelaria Horizonte</div>
-        <div class="status" id="status">assistente virtual · online</div>
+        <span class="eyebrow">Atendimento que não inventa</span>
+        <h1>Assistente de WhatsApp <span class="gradient-text">com IA</span></h1>
+        <p class="hero-copy">
+          Ele responde clientes <strong>somente com o que a loja cadastrou</strong> —
+          preços, horários, entrega e pagamento — mostrando a fonte de cada
+          resposta. Quando o assunto foge da base, <strong>transfere para um
+          atendente humano</strong> em vez de chutar.
+        </p>
+        <div class="badges" aria-label="Recursos do projeto">
+          <span class="badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Base de conhecimento editável</span>
+          <span class="badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Fontes citadas</span>
+          <span class="badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Handoff para humano</span>
+          <span class="badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Painel admin com JWT</span>
+          <span class="badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg>36 testes automatizados</span>
+        </div>
+        <a class="hero-cta" href="#conversa">
+          Testar a conversa
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+        </a>
+      </div>
+
+      <div class="preview-card" aria-label="Exemplo de conversa">
+        <div class="preview-head">
+          <strong>Como a conversa acontece</strong>
+          <span>Exemplo</span>
+        </div>
+        <div class="preview-chat">
+          <div class="preview-bubble cliente">Qual o preço do caderno universitário?</div>
+          <div class="preview-bubble loja">
+            O caderno universitário custa <strong>R$ 24,90</strong>. Temos capas
+            lisas e estampadas em estoque.
+            <br><span class="preview-source">Fonte: Caderno universitário</span>
+          </div>
+          <div class="preview-bubble cliente">Quero falar com um atendente</div>
+          <div class="preview-handoff">Conversa transferida para um atendente humano</div>
+        </div>
       </div>
     </div>
+  </section>
 
-    <div class="chat" id="chat"></div>
-
-    <div class="atalhos">
-      <button type="button" data-msg="Qual o preço do caderno universitário?">Preço do caderno</button>
-      <button type="button" data-msg="Vocês abrem no sábado?">Horário de sábado</button>
-      <button type="button" data-msg="Vocês fazem entrega?">Entrega</button>
-      <button type="button" data-msg="Quero falar com um atendente humano">Falar com humano</button>
+  <main>
+    <div class="notice rise rise-1" role="note">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+      <span>
+        <strong>Demonstração:</strong> a Papelaria Horizonte é uma loja fictícia e
+        nenhum WhatsApp real é usado aqui. Se a primeira resposta demorar, é o
+        <em>cold start</em> do plano gratuito de hospedagem — aguarde alguns
+        segundos e tente de novo.
+      </span>
     </div>
 
-    <form class="entrada" id="form">
-      <input id="texto" type="text" placeholder="Digite uma mensagem" autocomplete="off" maxlength="4000">
-      <button type="submit" id="enviar" aria-label="Enviar">➤</button>
-    </form>
-  </div>
+    <div class="workspace">
+      <div class="column">
+        <section class="panel rise rise-2" aria-labelledby="como-funciona">
+          <p class="panel-kicker">Bastidores</p>
+          <h2 id="como-funciona">Como funciona</h2>
+          <p class="hint">
+            O mesmo motor que atende esta demonstração recebe mensagens de texto,
+            áudio e imagem pelo webhook oficial da WhatsApp Cloud API quando um
+            número real é conectado.
+          </p>
+          <div class="steps">
+            <div class="step">
+              <span class="step-number">1</span>
+              <div>
+                <b>Cliente pergunta no WhatsApp</b>
+                <p>Texto, áudio transcrito ou foto descrita por OCR entram no mesmo fluxo de atendimento.</p>
+              </div>
+            </div>
+            <div class="step">
+              <span class="step-number">2</span>
+              <div>
+                <b>Busca só na base da loja</b>
+                <p>Preços, horários e políticas cadastrados são recuperados por similaridade; a resposta cita a fonte usada.</p>
+              </div>
+            </div>
+            <div class="step">
+              <span class="step-number">3</span>
+              <div>
+                <b>Humano assume quando precisa</b>
+                <p>Pedido do cliente, assunto fora da base ou baixa confiança transferem a conversa para a equipe, que responde pelo painel.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel rise rise-3" aria-labelledby="recursos">
+          <p class="panel-kicker">Projeto</p>
+          <h2 id="recursos">O que tem por trás</h2>
+          <div class="features">
+            <div class="feature">
+              <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg></span>
+              <b>Base editável</b>
+              <p>Produtos, serviços, FAQ e dados da empresa gerenciados pela API ou pelo painel, sem mexer no código.</p>
+            </div>
+            <div class="feature">
+              <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+              <b>Sem inventar preço</b>
+              <p>Com LLM ou no modo extrativo, a resposta sai dos trechos cadastrados — e a fonte aparece na conversa.</p>
+            </div>
+            <div class="feature">
+              <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18"/><path d="M9 21V9"/></svg></span>
+              <b>Painel de gestão</b>
+              <p>Login com JWT, edição da base e conversas com histórico, assumir, responder e devolver ao assistente. <a href="/admin">Abrir painel</a></p>
+            </div>
+            <div class="feature">
+              <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span>
+              <b>Pronto para número real</b>
+              <p>Webhook no formato oficial da Meta, histórico por cliente e 36 testes automatizados com CI no GitHub.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="phone-wrap rise rise-2" id="conversa">
+        <div class="phone">
+          <div class="chat-header">
+            <div class="avatar" aria-hidden="true">PH</div>
+            <div>
+              <div class="nome">Papelaria Horizonte</div>
+              <div class="status">
+                <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+                <span id="status">assistente virtual · online</span>
+              </div>
+            </div>
+            <div class="spacer"></div>
+            <button type="button" class="reset-btn" id="nova-conversa">Nova conversa</button>
+          </div>
+
+          <div class="handoff-banner" id="handoff-banner" role="status">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            Atendente humano assumiu esta conversa (demonstração).
+          </div>
+
+          <div class="chat" id="chat" aria-live="polite" aria-label="Conversa de demonstração"></div>
+
+          <div class="atalhos" aria-label="Perguntas sugeridas">
+            <button type="button" data-msg="Qual o preço do caderno universitário?">Preço do caderno</button>
+            <button type="button" data-msg="Vocês abrem no sábado?">Horário de sábado</button>
+            <button type="button" data-msg="Vocês fazem entrega?">Entrega</button>
+            <button type="button" data-msg="Quais as formas de pagamento?">Pagamento</button>
+            <button type="button" data-msg="Quero falar com um atendente humano">Falar com humano</button>
+          </div>
+
+          <form class="entrada" id="form">
+            <input id="texto" type="text" placeholder="Digite uma mensagem" autocomplete="off" maxlength="4000" aria-label="Digite uma mensagem">
+            <button type="submit" class="send" id="enviar" aria-label="Enviar mensagem">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 21.85 12 3.4 3.6l-.01 6.53L14 12 3.39 13.87z"/></svg>
+            </button>
+          </form>
+        </div>
+        <p class="phone-note">
+          Você está falando como cliente da loja fictícia. A equipe acompanharia
+          esta conversa pelo <a href="/admin">painel de gestão</a>.
+        </p>
+      </div>
+    </div>
+  </main>
 
   <footer>
-    Assistente de atendimento com IA — respostas fundamentadas apenas na base de
-    conhecimento da loja, com transferência para humano quando necessário.
-    Documentação da API em <a href="/docs">/docs</a>.
+    Assistente de atendimento com IA em Python/FastAPI — respostas fundamentadas
+    apenas na base de conhecimento da loja, com transferência para humano quando
+    necessário. Documentação da API em <a href="/docs">/docs</a>.
   </footer>
 
 <script>
@@ -113,31 +903,80 @@
   const texto = document.getElementById('texto');
   const enviar = document.getElementById('enviar');
   const statusEl = document.getElementById('status');
-  // Um "cliente" novo a cada visita, para a conversa começar limpa.
-  const customerId = 'demo-' + Math.random().toString(36).slice(2, 10);
+  const statusDot = document.getElementById('status-dot');
+  const handoffBanner = document.getElementById('handoff-banner');
+  const atalhos = document.querySelectorAll('.atalhos button');
+  // Um "cliente" novo a cada visita (e a cada nova conversa), para começar limpo.
+  let customerId = novoCliente();
+  let enviando = false;
+
+  function novoCliente() {
+    return 'demo-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  function horaAtual() {
+    return new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function rolar() {
+    chat.scrollTop = chat.scrollHeight;
+  }
 
   function bolha(classe, conteudo, fontes) {
     const div = document.createElement('div');
     div.className = 'bolha ' + classe;
-    div.textContent = conteudo;
+    const corpo = document.createElement('span');
+    corpo.className = 'texto';
+    corpo.textContent = conteudo;
+    div.appendChild(corpo);
     if (fontes && fontes.length) {
-      const span = document.createElement('span');
-      span.className = 'fontes';
-      span.textContent = 'Fonte: ' + fontes.join(', ');
-      div.appendChild(span);
+      const lista = document.createElement('span');
+      lista.className = 'fontes';
+      fontes.forEach((fonte) => {
+        const chip = document.createElement('span');
+        chip.className = 'fonte-chip';
+        chip.textContent = 'Fonte: ' + fonte;
+        lista.appendChild(chip);
+      });
+      div.appendChild(lista);
+    }
+    if (classe !== 'sistema') {
+      const hora = document.createElement('span');
+      hora.className = 'hora';
+      hora.textContent = horaAtual();
+      div.appendChild(hora);
     }
     chat.appendChild(div);
-    chat.scrollTop = chat.scrollHeight;
+    rolar();
     return div;
   }
 
-  bolha('loja', 'Olá! Bem-vindo(a) à Papelaria Horizonte. Posso ajudar com preços, horários, entrega e formas de pagamento. O que você procura?');
+  function bolhaDigitando() {
+    const div = document.createElement('div');
+    div.className = 'bolha loja digitando';
+    div.setAttribute('aria-label', 'Assistente digitando');
+    div.innerHTML = '<i></i><i></i><i></i>';
+    chat.appendChild(div);
+    rolar();
+    return div;
+  }
+
+  function saudacao() {
+    bolha('loja', 'Olá! Bem-vindo(a) à Papelaria Horizonte. Posso ajudar com preços, horários, entrega e formas de pagamento. O que você procura?');
+  }
+
+  function travar(travado) {
+    enviando = travado;
+    enviar.disabled = travado;
+    atalhos.forEach((botao) => { botao.disabled = travado; });
+  }
 
   async function enviarMensagem(mensagem) {
-    if (!mensagem.trim()) return;
+    if (!mensagem.trim() || enviando) return;
     bolha('cliente', mensagem);
-    enviar.disabled = true;
-    const digitando = bolha('loja', 'digitando…');
+    travar(true);
+    statusEl.textContent = 'digitando…';
+    const digitando = bolhaDigitando();
     try {
       const resposta = await fetch('/api/chat', {
         method: 'POST',
@@ -151,12 +990,17 @@
       if (dados.handoff) {
         bolha('sistema', 'Conversa transferida para um atendente humano (demonstração).');
         statusEl.textContent = 'aguardando atendente humano';
+        statusDot.classList.add('human');
+        handoffBanner.classList.add('show');
+      } else {
+        statusEl.textContent = 'assistente virtual · online';
       }
     } catch (erro) {
       digitando.remove();
       bolha('sistema', 'Não consegui responder agora. Se for a primeira mensagem, o servidor pode estar acordando (cold start) — aguarde alguns segundos e tente de novo.');
+      statusEl.textContent = 'assistente virtual · online';
     } finally {
-      enviar.disabled = false;
+      travar(false);
       texto.focus();
     }
   }
@@ -168,9 +1012,22 @@
     enviarMensagem(mensagem);
   });
 
-  document.querySelectorAll('.atalhos button').forEach((botao) => {
+  atalhos.forEach((botao) => {
     botao.addEventListener('click', () => enviarMensagem(botao.dataset.msg));
   });
+
+  document.getElementById('nova-conversa').addEventListener('click', () => {
+    if (enviando) return;
+    customerId = novoCliente();
+    chat.innerHTML = '';
+    handoffBanner.classList.remove('show');
+    statusDot.classList.remove('human');
+    statusEl.textContent = 'assistente virtual · online';
+    saudacao();
+    texto.focus();
+  });
+
+  saudacao();
 </script>
 </body>
 </html>
