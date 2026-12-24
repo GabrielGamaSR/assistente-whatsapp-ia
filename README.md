@@ -21,6 +21,9 @@ a página de demonstração simula a conversa como se você fosse cliente de uma
 loja fictícia, e o webhook já segue o formato oficial da WhatsApp Cloud API
 (Meta) para conectar um número de verdade quando quiser.
 
+**Demo ao vivo:** <https://assistente-whatsapp-ia-production.up.railway.app/>
+(loja fictícia de exemplo; o painel de gestão fica em `/admin`)
+
 ![Conversa na demonstração: pergunta sobre preço respondida com a fonte citada](docs/screenshots/conversa.jpg)
 
 ## O que funciona hoje
@@ -96,6 +99,36 @@ POST /api/chat (demo) ──┴─► (app/media.py) ─► Motor do assistente 
 Stack: Python 3.12, FastAPI, SQLAlchemy, SQLite por padrão e PostgreSQL via
 `DATABASE_URL`, pytest. LLM opcional via `OPENAI_API_KEY` /
 `OPENAI_BASE_URL` / `OPENAI_MODEL` (padrão: Groq, `openai/gpt-oss-120b`).
+
+### Fluxo de uma conversa
+
+1. A mensagem entra pelo webhook da WhatsApp Cloud API
+   (`POST /webhook/whatsapp`) ou pela página de demonstração
+   (`POST /api/chat`). Áudio é transcrito e imagem é descrita com OCR
+   antes de seguir; texto vai direto.
+2. O motor detecta saudação e pedido explícito de atendente humano.
+   Pediu humano, a conversa já nasce marcada para a equipe.
+3. Para o resto, a busca TF-IDF procura na base de conhecimento editável
+   (dados da empresa e itens de produtos/serviços/FAQ cadastrados pelo
+   negócio no painel `/admin`, protegido por JWT).
+4. Com trechos relevantes, a resposta é gerada **só a partir deles** —
+   via LLM quando há chave configurada, ou pelo fallback extrativo sem
+   chave — e cita as fontes usadas. Preço e prazo nunca são inventados:
+   se não está na base, não entra na resposta.
+5. Assunto fora da base ou confiança baixa na busca geram **handoff**:
+   a conversa passa para a equipe, que assume pelo painel, responde ao
+   cliente (resposta manual registrada no histórico) e devolve ao
+   assistente quando quiser.
+6. Toda a conversa fica salva com histórico por cliente, incluindo a
+   origem de cada mensagem (texto, áudio transcrito, imagem descrita,
+   resposta manual).
+
+### Testes e CI
+
+São 36 testes automatizados com pytest, cobrindo o motor do assistente,
+a busca na base, o handoff, a autenticação JWT, o webhook (texto, áudio e
+imagem) e o painel de gestão. O GitHub Actions roda a suíte completa a
+cada push e pull request (`.github/workflows/ci.yml`).
 
 ## Como rodar localmente
 
